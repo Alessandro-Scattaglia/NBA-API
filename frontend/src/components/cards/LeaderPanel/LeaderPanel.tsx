@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { NbaImage } from "../../common/NbaImage";
 import type { LeaderCategory } from "../../../lib/types";
 import { SurfaceCard } from "../SurfaceCard";
 import "./LeaderPanel.css";
@@ -10,7 +11,7 @@ export function LeaderPanel({ category }: { category: LeaderCategory }) {
         {category.leaders.map((leader, index) => (
           <Link key={leader.playerId} to={`/players/${leader.playerId}`} className="leader-row">
             <div className="leader-rank">{index + 1}</div>
-            <img src={leader.headshot} alt="" className="leader-headshot" />
+            <NbaImage src={leader.headshot} alt="" className="leader-headshot" />
             <div>
               <strong>{leader.fullName}</strong>
               <p>{leader.team?.code ?? "Svincolato"} · {leader.gamesPlayed} presenze</p>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GameSummary } from "../../types/dto/index.js";
-import { mergeRecentGame, mergeUniqueRecentGames } from "./service.js";
+import { mergeRecentGame, mergeUniqueRecentGames, resolveTeamBaseRow } from "./service.js";
+import { TEAM_DIRECTORY } from "../../config/teams.js";
 
 function game(status: GameSummary["status"], homeScore: number | null, awayScore: number | null): GameSummary {
   return {
@@ -34,5 +35,15 @@ describe("team recent game merging", () => {
     expect(merged[0]?.status).toBe("final");
     expect(merged[0]?.homeTeam.score).toBe(101);
     expect(merged[0]?.awayTeam.score).toBe(99);
+  });
+
+  it("creates a fallback base row from team identity when standings are unavailable", () => {
+    const teamId = TEAM_DIRECTORY[0].teamId;
+    const base = resolveTeamBaseRow([], teamId);
+
+    expect(base).not.toBeNull();
+    expect(base?.teamId).toBe(teamId);
+    expect(base?.wins).toBe(0);
+    expect(base?.homeRecord).toBe("--");
   });
 });

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createNbaApiClient } from "./client.js";
 import { createRuntimeEnv } from "../config/env.js";
 
@@ -39,8 +39,37 @@ describe("ESPN calendar client", () => {
     expect(urls).toHaveLength(8);
     expect(urls[0]).toContain("site.api.espn.com");
     expect(urls[0]).toContain("dates=20260930");
-    expect(urls[2]).toContain("dates=20261001");
+    expect(urls.filter((url) => url.includes("dates=20261001"))).toHaveLength(2);
+    expect(urls.some((url) => url.includes("dates=20261001") && url.includes("page=2"))).toBe(true);
     expect(urls[0]).not.toContain("Authorization");
+  });
+
+  it("loads days concurrently with a maximum of four requests and preserves date order", async () => {
+    const pending: Array<() => void> = [];
+    let active = 0;
+    let maximumActive = 0;
+    const client = createNbaApiClient(async (input) => {
+      active += 1;
+      maximumActive = Math.max(maximumActive, active);
+      const date = new URL(String(input)).searchParams.get("dates");
+      return new Promise<Response>((resolve) => {
+        pending.push(() => {
+          active -= 1;
+          resolve(response({ events: [{ id: date }] }));
+        });
+      });
+    }, createRuntimeEnv({ NBA_REQUEST_RETRIES: "0" }));
+    const request = client.getGamesSchedule("2026-10-01", "2026-10-05");
+    expect(pending).toHaveLength(4);
+    pending.splice(0).reverse().forEach((complete) => complete());
+    await vi.waitFor(() => expect(pending).toHaveLength(2));
+    pending.splice(0).reverse().forEach((complete) => complete());
+
+    expect(await request).toEqual({
+      data: ["20260930", "20261001", "20261002", "20261003", "20261004", "20261005"].map((id) => ({ id })),
+      provider: "ESPN"
+    });
+    expect(maximumActive).toBe(4);
   });
 
   it("preserves upstream status for retry and fallback handling", async () => {

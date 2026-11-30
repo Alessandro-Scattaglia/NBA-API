@@ -356,12 +356,16 @@ export function createNbaApiClient(fetchImpl: FetchImpl = fetch, runtimeEnv = cr
 
     async getGamesSchedule(from: string, to: string) {
       const games: unknown[] = [];
+      const dates: string[] = [];
       const start = new Date(`${from}T00:00:00.000Z`);
       start.setUTCDate(start.getUTCDate() - 1);
       const end = new Date(`${to}T00:00:00.000Z`);
 
       for (let date = start; date <= end; date = new Date(date.getTime() + 86_400_000)) {
-        const dateIso = date.toISOString().slice(0, 10);
+        dates.push(date.toISOString().slice(0, 10));
+      }
+      const loadDate = async (dateIso: string) => {
+        const dateGames: unknown[] = [];
         let page = 1;
         let pageCount = 1;
 
@@ -371,10 +375,15 @@ export function createNbaApiClient(fetchImpl: FetchImpl = fetch, runtimeEnv = cr
             pageCount?: number;
           } | undefined;
           if (!response) throw new Error("ESPN scoreboard client is unavailable.");
-          games.push(...(response.events ?? []));
+          dateGames.push(...(response.events ?? []));
           pageCount = Number(response.pageCount ?? 1);
           page += 1;
         } while (page <= pageCount);
+        return dateGames;
+      };
+      for (let index = 0; index < dates.length; index += 4) {
+        const batch = await Promise.all(dates.slice(index, index + 4).map(loadDate));
+        for (const dateGames of batch) games.push(...dateGames);
       }
 
       return { data: games, provider: "ESPN" };

@@ -10,7 +10,8 @@ Il backend usa le API pubbliche NBA per ottenere i dati utili all’app. L’acc
 
 - fonte: `stats.nba.com` (delegato via client server-side)
 - uso: elenco squadre, dettagli, classifica, conference, playoff picture
-- comportamento: in caso di payload vuoto o endpoint temporaneamente indisponibile, il backend usa fallback locale coerente
+- comportamento: in caso di payload vuoto o endpoint temporaneamente indisponibile, il backend ricostruisce una classifica completa dai risultati finali del calendario stagionale (senza inventare score mancanti)
+- dettaglio squadra: se la classifica non e` disponibile temporaneamente, il dettaglio resta popolato con anagrafica squadra, calendario e roster disponibili, evitando pagine vuote.
 
 ### Giocatori
 
@@ -22,7 +23,20 @@ Il backend usa le API pubbliche NBA per ottenere i dati utili all’app. L’acc
 
 - fonte: `cdn.nba.com/static/json/...` e `stats.nba.com`
 - uso: schedule, scoreboard, box score, status delle partite
-- regole: solo i dati realmente disponibili vengono mostrati; valori mancanti restano `null`/vuoti, non zerati
+- regole: solo i dati realmente disponibili vengono mostrati; valori mancanti restano `null`/vuoti, non zerati. In caso di conflitto, i finali confermati NBA CDN aggiornano score/stato del calendario.
+- prestazioni: le fonti sono caricate in parallelo; le richieste HTTP attendono
+  al massimo 2 secondi per fonte, mantenendo esplicito lo stato stale.
+  Le richieste ESPN per intervalli vengono eseguite in gruppi di massimo 4 giorni,
+  conservando ordine e paginazione. Se entrambe le fonti calendario falliscono,
+  non viene memorizzato un calendario vuoto come se fosse valido.
+
+### Loghi e foto
+
+- fonte: host ufficiale `ak-static.cms.nba.com`, con loghi NBA e foto da 260x190;
+- il frontend converte anche gli URL `cdn.nba.com` presenti negli snapshot cache
+  precedenti e carica le immagini in modo lazy;
+- immagini mancanti: placeholder esplicito "N/D" e segnalazione in console,
+  senza tentativi ripetuti sulla stessa immagine non disponibile.
 
 ### Leader e statistiche
 

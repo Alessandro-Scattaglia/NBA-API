@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { NbaImage } from "../../common/NbaImage";
 import type { StandingsRow, TeamSummary } from "../../../lib/types";
 import { formatPercentage, formatPlayoffStatus } from "../../../lib/format";
 import { Badge } from "../../common/States";
@@ -66,7 +67,7 @@ export function StandingsTable({
               </td>
               <td className="standings-team-cell">
                 <Link to={`/teams/${team.teamId}`} className="entity-link">
-                  <img src={team.logo} alt="" className="mini-logo standings-team-logo" />
+                  <NbaImage src={team.logo} alt="" className="mini-logo standings-team-logo" />
                   <strong className="standings-team-name">{team.name}</strong>
                   <strong className="standings-team-code">{team.code}</strong>
                 </Link>

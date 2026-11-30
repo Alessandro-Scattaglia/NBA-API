@@ -1,9 +1,61 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createNbaApiClient } from "../../nba-client/client.js";
 import { MemoryCache } from "../../cache/memoryCache.js";
 import { SEASON_END_DATE, SEASON_START_DATE } from "../../config/season.js";
 import { loadCalendarRange } from "./datasets.js";
 
 describe("calendar provider merge", () => {
+  afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
+
+  it("returns ESPN data within two seconds when NBA enrichment is slow", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-30T12:00:00Z"));
+    const client = createNbaApiClient();
+    client.getEspnScoreboardByDate = vi.fn().mockResolvedValue({
+      events: [{
+        id: "fast-espn",
+        date: "2026-11-18T18:00:00Z",
+        competitions: [{ date: "2026-11-18T18:00:00Z", competitors: [
+          { homeAway: "home", team: { abbreviation: "BOS" }, score: "100" },
+          { homeAway: "away", team: { abbreviation: "LAL" }, score: "90" }
+        ], status: { type: { state: "post", description: "Final" } } }]
+      }]
+    });
+    let completeSnapshot!: (value: unknown) => void;
+    vi.spyOn(client, "getScheduleSnapshot").mockImplementation(() => new Promise((resolve) => { completeSnapshot = resolve; }));
+    const cache = new MemoryCache();
+    const request = loadCalendarRange({ client, cache }, "2026-11-18", "2026-11-18");
+    const finished = vi.fn();
+    void request.then(finished);
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(finished).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    const state = await request;
+
+    expect(state.value[0]?.gameId).toBe("fast-espn");
+    expect(state.value[0]?.homeTeam.score).toBe(100);
+    expect(state.stale).toBe(true);
+    completeSnapshot({ leagueSchedule: { gameDates: [{ games: [{
+      gameId: "nba-late", gameDateTimeUTC: "2026-11-18T18:00:00Z", gameStatus: 3,
+      homeTeam: { teamId: 1610612738, score: 100 }, awayTeam: { teamId: 1610612747, score: 90 }
+    }] }] } });
+    await cache.waitForRefreshes();
+    expect((await cache.getCached("schedule-snapshot-games"))?.value).toBeTruthy();
+    await loadCalendarRange({ client, cache }, "2026-11-18", "2026-11-18");
+    await cache.waitForRefreshes();
+    const recovered = await loadCalendarRange({ client, cache }, "2026-11-18", "2026-11-18");
+    expect(recovered.stale).toBe(false);
+    expect(recovered.value[0]?.homeTeam.score).toBe(100);
+  });
+
+  it("rejects failed sources instead of caching a false empty calendar", async () => {
+    const client = createNbaApiClient();
+    client.getEspnScoreboardByDate = vi.fn().mockRejectedValue(new Error("ESPN unavailable"));
+    vi.spyOn(client, "getScheduleSnapshot").mockRejectedValue(new Error("NBA unavailable"));
+    await expect(loadCalendarRange({ client, cache: new MemoryCache() }, "2026-11-18", "2026-11-18"))
+      .rejects.toThrow("All calendar sources failed");
+  });
+
   it("assigns games to the Italian calendar date in Europe/Rome", async () => {
     const game = (id: string, date: string, home: string, away: string) => ({
       id,
@@ -153,7 +205,7 @@ describe("calendar provider merge", () => {
 
     await loadCalendarRange({ client, cache }, "2026-10-03", "2026-10-03");
 
-    expect(cache.getStats().keys.some((key) => key.startsWith("calendar:v6:"))).toBe(true);
+    expect(cache.getStats().keys.some((key) => key.startsWith("calendar:v7:"))).toBe(true);
   });
 
   it("merges providers by team IDs even when their codes differ", async () => {
@@ -198,6 +250,20 @@ describe("calendar provider merge", () => {
     expect(state.value[0]?.status).toBe("final");
     expect(state.value[0]?.homeTeam.score).toBe(112);
     expect(state.value[0]?.awayTeam.score).toBe(108);
+  });
+
+  it("uses NBA scores when ESPN marks final without complete scores", async () => {
+    const client = {
+      getGamesSchedule: async () => ({ data: [{ id: "espn-final-empty", date: "2026-10-09T18:00:00Z", competitions: [{ date: "2026-10-09T18:00:00Z", competitors: [{ homeAway: "home", team: { abbreviation: "BOS" } }, { homeAway: "away", team: { abbreviation: "LAL" } }], status: { type: { state: "post", description: "Final" } } }] }] }),
+      getScheduleSnapshot: async () => ({ leagueSchedule: { gameDates: [{ gameDate: "2026-10-09", games: [{ gameId: "nba-final-empty", gameDateTimeUTC: "2026-10-09T18:00:00Z", gameStatus: 3, gameStatusText: "Final", homeTeam: { teamId: 1610612738, score: 104 }, awayTeam: { teamId: 1610612747, score: 99 } }] }] } })
+    } as never;
+
+    const state = await loadCalendarRange({ client, cache: new MemoryCache() }, "2026-10-09", "2026-10-09");
+
+    expect(state.value).toHaveLength(1);
+    expect(state.value[0]?.status).toBe("final");
+    expect(state.value[0]?.homeTeam.score).toBe(104);
+    expect(state.value[0]?.awayTeam.score).toBe(99);
   });
 
   it("keeps missing ESPN scores absent instead of converting them to zero", async () => {

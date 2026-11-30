@@ -2,6 +2,17 @@
 
 Questa guida indica cosa eseguire prima di fare push su `main`.
 
+## Requisiti prima dei controlli
+
+```bash
+node --version
+npm --version
+```
+
+Usare Node.js **22.12 o successivo** e npm **10 o successivo**. Wrangler non si
+avvia con Node 20, anche se test e build possono riuscire. Aggiornare Node prima
+di eseguire `npm run dev` o il deploy del backend.
+
 ## Regola principale
 
 - Il **frontend** viene pubblicato automaticamente da GitHub Pages dopo un push su
@@ -24,12 +35,17 @@ npm run preview --workspace frontend
 Con il preview aperto, verificare:
 
 - home;
-- `/NBA-API/standings`;
-- `/NBA-API/players`;
-- `/NBA-API/insights`;
+- `/standings`;
+- `/players`;
+- `/insights`;
 - una pagina di dettaglio giocatore o squadra;
 - layout su larghezza desktop, tablet e telefono;
 - refresh diretto delle pagine interne.
+
+Il preview standard usa la base `/`: aprirlo all'URL stampato da Vite. Il prefisso
+`/NBA-API/` viene impostato dal workflow per GitHub Pages e va verificato sul sito
+pubblico, oppure in un preview compilato esplicitamente con
+`VITE_BASE_PATH=/NBA-API/`. Non usare i percorsi di produzione nel preview standard.
 
 Se tutto funziona, fermare il preview, controllare il diff e pubblicare:
 
@@ -120,6 +136,8 @@ Usare questo ordine:
    npm run typecheck
    npm run test
    npm run build
+   npm run lint
+   git diff --check
    ```
 
 3. Avviare il test locale completo:
@@ -176,6 +194,7 @@ Prima del push:
 - [ ] `npm run typecheck`
 - [ ] `npm run test`
 - [ ] `npm run build`
+- [ ] `npm run lint` (attualmente i workspace non configurano un linter)
 - [ ] verifica locale delle pagine interessate
 - [ ] `git diff --check`
 - [ ] nessun file temporaneo o segreto nel diff

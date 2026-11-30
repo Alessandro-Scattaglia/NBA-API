@@ -39,7 +39,7 @@ export async function apiGet<T>(path: string): Promise<ApiEnvelope<T>> {
   try {
     response = await fetch(finalPath);
   } catch {
-    throw new Error("Backend locale non raggiungibile su http://127.0.0.1:4001");
+    throw new Error("Servizio NBA non raggiungibile. Controlla la connessione e riprova.");
   }
 
   if (!response.ok) {
@@ -60,7 +60,7 @@ export async function apiGet<T>(path: string): Promise<ApiEnvelope<T>> {
   const payload = await readJsonSafely<ApiEnvelope<T>>(response);
 
   if (!payload) {
-    throw new Error("Risposta API vuota dal backend locale");
+    throw new Error("Risposta API vuota dal backend");
   }
 
   return payload;
@@ -73,7 +73,7 @@ export async function apiPost<T>(path: string): Promise<ApiEnvelope<T>> {
   try {
     response = await fetch(finalPath, { method: "POST" });
   } catch {
-    throw new Error("Backend locale non raggiungibile su http://127.0.0.1:4001");
+    throw new Error("Servizio NBA non raggiungibile. Controlla la connessione e riprova.");
   }
 
   const payload = await readJsonSafely<ApiEnvelope<T> & { data?: { remainingSeconds?: number } }>(response);
@@ -83,7 +83,7 @@ export async function apiPost<T>(path: string): Promise<ApiEnvelope<T>> {
   }
 
   if (!payload) {
-    throw new Error("Risposta API vuota dal backend locale");
+    throw new Error("Risposta API vuota dal backend");
   }
 
   return payload;

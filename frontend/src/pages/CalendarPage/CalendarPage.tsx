@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
+import { NbaImage } from "../../components/common/NbaImage";
 import { Badge, DataStamp, EmptyState, ErrorState, LoadingState, PageHeader } from "../../components/common/States";
 import { SurfaceCard } from "../../components/cards/SurfaceCard";
 import { apiGet } from "../../lib/api";
@@ -91,7 +92,7 @@ function CalendarDayList({ games }: { games: GameSummary[] }) {
           <Link to={`/games/${game.gameId}`} className="calendar-game-matchup">
             <div className="calendar-team-inline">
               <div className="game-team">
-                <img src={game.awayTeam.logo} alt="" className="mini-logo" />
+                <NbaImage src={game.awayTeam.logo} alt="" className="mini-logo" />
                 <strong>{game.awayTeam.code}</strong>
               </div>
               <span className="calendar-team-score">{getDisplayScore(game, "away")}</span>
@@ -103,7 +104,7 @@ function CalendarDayList({ games }: { games: GameSummary[] }) {
               <span className="calendar-team-score">{getDisplayScore(game, "home")}</span>
               <div className="game-team">
                 <strong>{game.homeTeam.code}</strong>
-                <img src={game.homeTeam.logo} alt="" className="mini-logo" />
+                <NbaImage src={game.homeTeam.logo} alt="" className="mini-logo" />
               </div>
             </div>
           </Link>

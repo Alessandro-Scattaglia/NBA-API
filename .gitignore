@@ -4,6 +4,7 @@ frontend/build/
 frontend/dist/
 backend/dist/
 backend/.vitest/
+.wrangler/
 .turbo/
 coverage/
 npm-debug.log*

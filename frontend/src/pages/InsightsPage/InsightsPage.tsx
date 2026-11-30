@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
+import { NbaImage } from "../../components/common/NbaImage";
 import { SurfaceCard } from "../../components/cards/SurfaceCard";
 import { DataStamp, EmptyState, ErrorState, LoadingState, PageHeader, Badge } from "../../components/common/States";
 import { apiGet } from "../../lib/api";
@@ -17,7 +18,7 @@ function TeamInsightCard({ title, insight }: { title: string; insight: InsightTe
   return (
     <SurfaceCard title={title}>
       <Link to={`/teams/${insight.team.teamId}`} className="insight-feature">
-        <img src={insight.team.logo} alt="" className="insight-team-logo" />
+        <NbaImage src={insight.team.logo} alt="" className="insight-team-logo" />
         <div>
           <strong>{insight.team.name}</strong>
           <p>{insight.team.wins}-{insight.team.losses} · {insight.metricLabel}</p>
@@ -36,7 +37,7 @@ function PlayerInsightCard({ insight }: { insight: InsightPlayer | null }) {
   return (
     <SurfaceCard title="Giocatore più caldo">
       <Link to={`/players/${insight.player.playerId}`} className="insight-feature">
-        <img src={insight.player.headshot} alt="" className="insight-player-headshot" />
+        <NbaImage src={insight.player.headshot} alt="" className="insight-player-headshot" />
         <div>
           <strong>{insight.player.fullName}</strong>
           <p>{insight.player.team?.code ?? "Svincolato"} · {insight.metricLabel}</p>
@@ -71,7 +72,7 @@ function TeamRanking({
           {items.map((item, index) => (
             <Link key={item.team.teamId} to={`/teams/${item.team.teamId}`} className="insight-ranking-row">
               <span className="insight-ranking-position">{index + 1}</span>
-              <img src={item.team.logo} alt="" className="insight-ranking-logo" />
+              <NbaImage src={item.team.logo} alt="" className="insight-ranking-logo" />
               <div className="insight-ranking-copy">
                 <strong>{item.team.name}</strong>
                 <span>{item.team.wins}-{item.team.losses} · {item.metricLabel}</span>
@@ -95,7 +96,7 @@ function PlayerRanking({ items }: { items: InsightPlayer[] }) {
           {items.map((item, index) => (
             <Link key={item.player.playerId} to={`/players/${item.player.playerId}`} className="insight-ranking-row">
               <span className="insight-ranking-position">{index + 1}</span>
-              <img src={item.player.headshot} alt="" className="insight-ranking-headshot" />
+              <NbaImage src={item.player.headshot} alt="" className="insight-ranking-headshot" />
               <div className="insight-ranking-copy">
                 <strong>{item.player.fullName}</strong>
                 <span>{item.player.team?.code ?? "Svincolato"} · {item.player.averages?.assists.toFixed(1)} assist</span>
@@ -122,13 +123,13 @@ function InterestingGame({ item }: { item: InsightGame }) {
       </div>
       <div className="insight-game-matchup">
         <div className="insight-game-team">
-          <img src={item.game.awayTeam.logo} alt="" className="insight-game-logo" />
+          <NbaImage src={item.game.awayTeam.logo} alt="" className="insight-game-logo" />
           <strong>{item.game.awayTeam.code}</strong>
         </div>
         <span>{item.game.awayTeam.score ?? "--"} - {item.game.homeTeam.score ?? "--"}</span>
         <div className="insight-game-team">
           <strong>{item.game.homeTeam.code}</strong>
-          <img src={item.game.homeTeam.logo} alt="" className="insight-game-logo" />
+          <NbaImage src={item.game.homeTeam.logo} alt="" className="insight-game-logo" />
         </div>
       </div>
       <p>{item.reason}</p>

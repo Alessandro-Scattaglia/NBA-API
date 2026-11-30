@@ -24,7 +24,7 @@ const DEFAULT_RETENTION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export class MemoryCache {
   private readonly store = new Map<string, CacheEntry<unknown>>();
-  private readonly refreshInFlight = new Map<string, Promise<void>>();
+  private readonly refreshInFlight = new Map<string, Promise<CacheEntry<unknown>>>();
 
   constructor(private readonly kv?: KVNamespace, private readonly allowKvPut = false) {}
 
@@ -63,6 +63,12 @@ export class MemoryCache {
       refreshInFlight: this.refreshInFlight.size,
       keys: Array.from(this.store.keys())
     };
+  }
+
+  async waitForRefreshes() {
+    while (this.refreshInFlight.size > 0) {
+      await Promise.allSettled(this.refreshInFlight.values());
+    }
   }
 
   async set<T>(key: string, value: T, freshTtlMs: number, updatedAt = new Date().toISOString(), persist = false, retentionTtlMs = DEFAULT_RETENTION_TTL_MS) {
@@ -136,7 +142,7 @@ export class MemoryCache {
     };
   }
 
-  private startBackgroundRefresh<T>(
+  private startRefresh<T>(
     key: string,
     freshTtlMs: number,
     loader: () => Promise<T>,
@@ -147,12 +153,10 @@ export class MemoryCache {
     const running = this.refreshInFlight.get(key);
 
     if (running) {
-      return running;
+      return running as Promise<CacheEntry<T>>;
     }
 
     const refreshPromise = this.loadFreshValue(key, freshTtlMs, loader, validate, retentionTtlMs, persist)
-      .then(() => undefined)
-      .catch(() => undefined)
       .finally(() => {
         this.refreshInFlight.delete(key);
       });
@@ -193,7 +197,9 @@ export class MemoryCache {
     }
 
     if (cached && allowStaleOnError) {
-      void this.startBackgroundRefresh(key, freshTtlMs, loader, validate, retentionTtlMs, persist);
+      void this.startRefresh(key, freshTtlMs, loader, validate, retentionTtlMs, persist).catch((error) => {
+        console.warn(`[cache] Background refresh failed for ${key}`, error instanceof Error ? error.message : error);
+      });
 
       return {
         value: cached.value,
@@ -202,22 +208,8 @@ export class MemoryCache {
       };
     }
 
-    const activeRefresh = this.refreshInFlight.get(key);
-    if (activeRefresh) {
-      await activeRefresh;
-      const refreshed = this.store.get(key) as CacheEntry<T> | undefined;
-
-      if (refreshed) {
-        return {
-          value: refreshed.value,
-          updatedAt: refreshed.updatedAt,
-          stale: (refreshed.freshUntil ?? refreshed.expiresAt ?? 0) <= Date.now()
-        };
-      }
-    }
-
     try {
-      const entry = await this.loadFreshValue(key, freshTtlMs, loader, validate, retentionTtlMs, persist);
+      const entry = await this.startRefresh(key, freshTtlMs, loader, validate, retentionTtlMs, persist);
 
       return {
         value: entry.value,
@@ -245,7 +237,7 @@ export class MemoryCache {
     retentionTtlMs = DEFAULT_RETENTION_TTL_MS,
     persist = true
   ): Promise<CacheState<T>> {
-    const entry = await this.loadFreshValue(key, freshTtlMs, loader, validate, retentionTtlMs, persist);
+    const entry = await this.startRefresh(key, freshTtlMs, loader, validate, retentionTtlMs, persist);
     return {
       value: entry.value,
       updatedAt: entry.updatedAt,

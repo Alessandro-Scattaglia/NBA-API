@@ -1,5 +1,5 @@
 import { mapAllStatsRows, mapStatsRows } from "../../utils/stats.js";
-import type { ApiEnvelope, GameSummary, TeamDetail, TeamsResponse } from "../../types/dto/index.js";
+import type { ApiEnvelope, GameSummary, StandingsRow, TeamDetail, TeamsResponse } from "../../types/dto/index.js";
 import { getCurrentSeason, TTL } from "../../config/season.js";
 import { cache } from "../../cache/memoryCache.js";
 import { getTeamIdentity, getTeamIdentityByCode } from "../../config/teams.js";
@@ -163,6 +163,39 @@ export function mergeUniqueRecentGames(primary: GameSummary[], fallback: GameSum
     .slice(0, 5);
 }
 
+export function resolveTeamBaseRow(standings: StandingsRow[], teamId: number) {
+  const fromStandings = standings.find((team) => team.teamId === teamId);
+  if (fromStandings) {
+    return fromStandings;
+  }
+
+  const identity = getTeamIdentity(teamId);
+  if (!identity) {
+    return null;
+  }
+
+  return {
+    ...identity,
+    wins: 0,
+    losses: 0,
+    winPct: 0,
+    gamesBehind: 0,
+    conferenceRank: 15,
+    homeRecord: "--",
+    awayRecord: "--",
+    lastTen: "--",
+    streak: "--",
+    playoffStatus: "in-the-hunt" as const,
+    clinchedPlayoff: false,
+    clinchedDivision: false,
+    clinchedConference: false,
+    seed: 15,
+    gamesPlayed: 0,
+    remainingGames: 82,
+    divisionRank: 5
+  } satisfies StandingsRow;
+}
+
 export function createTeamsService(deps: ServiceDeps) {
   return {
     async getTeams(): Promise<ApiEnvelope<TeamsResponse>> {
@@ -186,8 +219,8 @@ export function createTeamsService(deps: ServiceDeps) {
 
     async getTeamDetail(teamId: number): Promise<ApiEnvelope<TeamDetail>> {
       const state = await (deps.cache ?? cache).getOrLoad(`team-detail:v3:${getCurrentSeason()}:${teamId}`, TTL.profile, async () => {
-        const standingsState = await loadStandings(deps);
-        const [teamStatsResult, scheduleResult, teamInfoResult, rosterResult, teamGameLogResult] = await Promise.allSettled([
+        const [standingsResult, teamStatsResult, scheduleResult, teamInfoResult, rosterResult, teamGameLogResult] = await Promise.allSettled([
+          loadStandings(deps),
           loadTeamStats(deps),
           loadScheduleSnapshotGames(deps),
           deps.client.getTeamInfoCommon(teamId),
@@ -195,7 +228,8 @@ export function createTeamsService(deps: ServiceDeps) {
           deps.client.getTeamGameLog(teamId)
         ]);
 
-        const base = standingsState.value.find((team) => team.teamId === teamId);
+        const standingsRows = standingsResult.status === "fulfilled" ? standingsResult.value.value : [];
+        const base = resolveTeamBaseRow(standingsRows, teamId);
         if (!base) {
           throw new Error(`Team ${teamId} not found`);
         }

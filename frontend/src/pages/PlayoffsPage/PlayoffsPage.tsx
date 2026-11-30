@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { NbaImage } from "../../components/common/NbaImage";
 import { Badge, DataStamp, EmptyState, ErrorState, LoadingState, PageHeader } from "../../components/common/States";
 import { SurfaceCard } from "../../components/cards/SurfaceCard";
 import { StandingsTable } from "../../components/tables/StandingsTable";
@@ -134,7 +135,7 @@ function FinalsOutcomeCard({ summary }: { summary: FinalsSummary }) {
 
         <div className="playoffs-finals-matchup">
           <Link to={`/teams/${summary.westWinner.teamId}`} className="playoffs-finals-team">
-            <img src={summary.westWinner.logo} alt="" className="mini-logo" />
+            <NbaImage src={summary.westWinner.logo} alt="" className="mini-logo" />
             <span>
               <strong>{summary.westWinner.code}</strong>
               <small>{summary.westWinner.name}</small>
@@ -149,7 +150,7 @@ function FinalsOutcomeCard({ summary }: { summary: FinalsSummary }) {
           </div>
 
           <Link to={`/teams/${summary.eastWinner.teamId}`} className="playoffs-finals-team">
-            <img src={summary.eastWinner.logo} alt="" className="mini-logo" />
+            <NbaImage src={summary.eastWinner.logo} alt="" className="mini-logo" />
             <span>
               <strong>{summary.eastWinner.code}</strong>
               <small>{summary.eastWinner.name}</small>
@@ -213,7 +214,7 @@ function BtTeam({
   const inner = (
     <div className="bt-team">
       <span className="bt-seed">{seed}</span>
-      {team?.logo ? <img src={team.logo} alt="" className="bt-logo" /> : <span className="bt-logo-ph" />}
+      {team?.logo ? <NbaImage src={team.logo} alt="" className="bt-logo" /> : <span className="bt-logo-ph" />}
       <span className="bt-code">{team?.code ?? "---"}</span>
       <span className={`bt-wins${isLeading ? " bt-wins-leading" : ""}`}>{wins}</span>
     </div>
@@ -573,7 +574,7 @@ function PlayoffCalendar({
                   <div className="calendar-game-matchup">
                     <div className="calendar-team-inline">
                       <div className="game-team">
-                        <img src={game.awayTeam.logo} alt="" className="mini-logo" />
+                        <NbaImage src={game.awayTeam.logo} alt="" className="mini-logo" />
                         <strong>{getTeamCode(game.awayTeam)}</strong>
                       </div>
                       <span className="calendar-team-score">{displayScore(game, "away")}</span>
@@ -585,7 +586,7 @@ function PlayoffCalendar({
                       <span className="calendar-team-score">{displayScore(game, "home")}</span>
                       <div className="game-team">
                         <strong>{getTeamCode(game.homeTeam)}</strong>
-                        <img src={game.homeTeam.logo} alt="" className="mini-logo" />
+                        <NbaImage src={game.homeTeam.logo} alt="" className="mini-logo" />
                       </div>
                     </div>
                   </div>

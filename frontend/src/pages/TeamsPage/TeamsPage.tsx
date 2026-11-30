@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
+import { NbaImage } from "../../components/common/NbaImage";
 import { DataStamp, EmptyState, ErrorState, LoadingState, PageHeader } from "../../components/common/States";
 import { SurfaceCard } from "../../components/cards/SurfaceCard";
 import { apiGet } from "../../lib/api";
@@ -14,7 +15,7 @@ function TeamGroup({ title, teams }: { title: string; teams: TeamsResponse["east
         {teams.map((team) => (
           <Link key={team.teamId} to={`/teams/${team.teamId}`} className="entity-card">
             <div className="entity-card-head">
-              <img src={team.logo} alt="" />
+              <NbaImage src={team.logo} alt="" />
               <div>
                 <strong>{team.name}</strong>
                 <p>{formatDivision(team.division)}</p>

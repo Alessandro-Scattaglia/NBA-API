@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
+import { NbaImage } from "../../components/common/NbaImage";
 import { DataStamp, EmptyState, ErrorState, LoadingState, PageHeader } from "../../components/common/States";
 import { SurfaceCard } from "../../components/cards/SurfaceCard";
 import { apiGet } from "../../lib/api";
@@ -83,7 +84,7 @@ export function PlayersPage() {
                 {query.data.data.items.map((player) => (
                   <Link key={player.playerId} to={`/players/${player.playerId}`} className="entity-card">
                     <div className="entity-card-head">
-                      <img src={player.headshot} alt="" className="player-headshot-large" />
+                      <NbaImage src={player.headshot} alt="" className="player-headshot-large" />
                       <div>
                         <strong>{player.fullName}</strong>
                         <p>

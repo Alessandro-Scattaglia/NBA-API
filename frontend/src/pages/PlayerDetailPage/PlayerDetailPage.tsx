@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
+import { NbaImage } from "../../components/common/NbaImage";
 import { DataStamp, EmptyState, ErrorState, LoadingState, PageHeader } from "../../components/common/States";
 import { SurfaceCard } from "../../components/cards/SurfaceCard";
 import { apiGet } from "../../lib/api";
@@ -39,7 +40,7 @@ export function PlayerDetailPage() {
 
       <SurfaceCard>
         <div className="player-detail-hero">
-          <img src={data.headshot} alt={data.fullName} className="player-headshot-large" />
+          <NbaImage src={data.headshot} alt={data.fullName} className="player-headshot-large" />
           <div className="player-detail-hero-copy">
             <span className="eyebrow">NBA Player Profile</span>
             <h1>{data.fullName}</h1>

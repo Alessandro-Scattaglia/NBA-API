@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
+import { NbaImage } from "../../components/common/NbaImage";
 import { DataStamp, EmptyState, ErrorState, LoadingState, PageHeader } from "../../components/common/States";
 import { SurfaceCard } from "../../components/cards/SurfaceCard";
 import { GameList } from "../../components/tables/GameList";
@@ -44,7 +45,7 @@ export function TeamDetailPage() {
 
       <SurfaceCard>
         <div className="team-detail-hero">
-          <img src={data.logo} alt={`${data.name} logo`} className="team-logo-large" />
+          <NbaImage src={data.logo} alt={`${data.name} logo`} className="team-logo-large" />
           <div className="team-detail-hero-copy">
             <span className="eyebrow">NBA Team Profile</span>
             <h1>{data.name}</h1>
@@ -60,17 +61,17 @@ export function TeamDetailPage() {
 
       <DataStamp updatedAt={meta.updatedAt} stale={meta.stale} />
 
-      {(data.arena || coaches.length > 0 || data.foundedYear) ? <div className="stats-grid">
-        {data.arena ? <div className="stat-box"><span>Arena</span><strong>{data.arena}</strong></div> : null}
-        {coaches.length > 0 ? <div className="stat-box"><span>Allenatore</span><strong>{coaches[0]}</strong></div> : null}
-        {data.foundedYear ? <div className="stat-box"><span>Anno di fondazione</span><strong>{data.foundedYear}</strong></div> : null}
+      <div className="stats-grid">
+        <div className="stat-box"><span>Arena</span><strong>{data.arena ?? "--"}</strong></div>
+        <div className="stat-box"><span>Allenatore</span><strong>{coaches[0] ?? "--"}</strong></div>
+        <div className="stat-box"><span>Anno di fondazione</span><strong>{data.foundedYear ?? "--"}</strong></div>
         <div className="stat-box">
           <span>Casa / trasferta</span>
           <strong>
             {data.homeRecord} · {data.awayRecord}
           </strong>
         </div>
-      </div> : null}
+      </div>
 
       {data.stats ? (
         <SurfaceCard title="Statistiche di squadra">
@@ -110,7 +111,7 @@ export function TeamDetailPage() {
               {roster.map((player) => (
                 <Link key={player.playerId} to={`/players/${player.playerId}`} className="team-roster-card">
                   <div className="team-roster-card-head">
-                    <img src={player.headshot} alt="" className="player-headshot-large" />
+                    <NbaImage src={player.headshot} alt="" className="player-headshot-large" />
                     <div>
                       <strong>{player.fullName}</strong>
                       <p>

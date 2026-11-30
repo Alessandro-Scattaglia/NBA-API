@@ -29,6 +29,16 @@ interface PlayerFilters {
   pageSize?: number;
 }
 
+export function getResultFromWinnerFlag(winner: unknown) {
+  if (winner === true) {
+    return "W";
+  }
+  if (winner === false) {
+    return "L";
+  }
+  return "";
+}
+
 export function createPlayersService(deps: ServiceDeps) {
   return {
     async getPlayers(filters: PlayerFilters): Promise<ApiEnvelope<PlayersResponse>> {
@@ -171,7 +181,7 @@ export function createPlayersService(deps: ServiceDeps) {
               gameId: String(completedEvents[index].id ?? ""),
               gameDate: new Date(String(completedEvents[index].date ?? new Date().toISOString())).toISOString(),
               matchup: String(completedEvents[index].name ?? ""),
-              result: result?.winner === true ? "W" : "L",
+              result: getResultFromWinnerFlag(result?.winner),
               minutes: round(safeNumber(stats[0])),
               points: safeNumber(stats[1]),
               rebounds: safeNumber(stats[5]),

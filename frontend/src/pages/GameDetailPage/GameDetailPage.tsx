@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import type { MouseEvent } from "react";
 import { Link, useParams } from "react-router-dom";
+import { NbaImage } from "../../components/common/NbaImage";
 import { Badge, DataStamp, EmptyState, ErrorState, LoadingState, PageHeader } from "../../components/common/States";
 import { SurfaceCard } from "../../components/cards/SurfaceCard";
 import { apiGet } from "../../lib/api";
@@ -266,7 +267,7 @@ function LeaderSection({
                 style={{ textDecoration: "none", color: "inherit" }}
               >
                 <span className="game-leader-rank">{index + 1}</span>
-                <img
+                <NbaImage
                   src={getPlayerImageUrl(leader.playerId, line?.headshot ?? leader.headshot)}
                   alt={`Headshot di ${leader.fullName}`}
                   className="game-leader-headshot"
@@ -356,7 +357,7 @@ function PlayerTable({
                   <td data-label="Giocatore">
                     <div className="detail-player-copy">
                       {getPlayerImageUrl(player.playerId, player.headshot) ? (
-                        <img
+                        <NbaImage
                           src={getPlayerImageUrl(player.playerId, player.headshot)}
                           alt=""
                           className="detail-player-headshot"
@@ -464,7 +465,7 @@ export function GameDetailPage() {
                 <span className="game-team-record">{data.game.awayTeam.record ?? "--"}</span>
               </div>
               <div className="game-team-brand">
-                <img src={data.game.awayTeam.logo} alt="" className="team-logo-large" />
+                <NbaImage src={data.game.awayTeam.logo} alt="" className="team-logo-large" />
                 <div>
                   <span className="game-team-code">{data.game.awayTeam.code}</span>
                   <strong>{data.game.awayTeam.name}</strong>
@@ -492,7 +493,7 @@ export function GameDetailPage() {
                   <span className="game-team-code">{data.game.homeTeam.code}</span>
                   <strong>{data.game.homeTeam.name}</strong>
                 </div>
-                <img src={data.game.homeTeam.logo} alt="" className="team-logo-large" />
+                <NbaImage src={data.game.homeTeam.logo} alt="" className="team-logo-large" />
               </div>
             </div>
           </div>

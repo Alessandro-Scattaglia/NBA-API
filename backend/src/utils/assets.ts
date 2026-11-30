@@ -1,7 +1,7 @@
 export function buildTeamLogoUrl(teamId: number) {
-  return `https://cdn.nba.com/logos/nba/${teamId}/global/L/logo.svg`;
+  return `https://ak-static.cms.nba.com/wp-content/uploads/logos/nba/${teamId}/primary/L/logo.svg`;
 }
 
 export function buildPlayerHeadshotUrl(playerId: number) {
-  return `https://cdn.nba.com/headshots/nba/latest/1040x760/${playerId}.png`;
+  return `https://ak-static.cms.nba.com/wp-content/uploads/headshots/nba/latest/260x190/${playerId}.png`;
 }

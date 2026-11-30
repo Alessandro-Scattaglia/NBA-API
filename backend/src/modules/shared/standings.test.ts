@@ -120,4 +120,28 @@ describe("standings schedule fallback", () => {
 
     expect(form.get(target.teamId)).toEqual({ lastTen: "1-0", streak: "W1" });
   });
+
+  it("builds a complete table even when provider records are missing", () => {
+    const first = TEAM_DIRECTORY[0];
+    const second = TEAM_DIRECTORY[1];
+    const schedule = [
+      ...completeSchedule().map((match) => ({
+        ...match,
+        homeTeam: { ...match.homeTeam, record: null },
+        awayTeam: { ...match.awayTeam, record: null }
+      })),
+      game(32, first.teamId, second.teamId, 120, 110, "final", "", "")
+    ];
+
+    const rows = buildStandingsFromScheduleSnapshot(schedule);
+
+    expect(rows).not.toBeNull();
+    expect(rows).toHaveLength(30);
+    expect(rows?.find((row) => row.teamId === first.teamId)).toMatchObject({
+      wins: 2, losses: 0, gamesPlayed: 2
+    });
+    expect(rows?.find((row) => row.teamId === second.teamId)).toMatchObject({
+      wins: 1, losses: 1, gamesPlayed: 2
+    });
+  });
 });

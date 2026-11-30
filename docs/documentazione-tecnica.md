@@ -482,7 +482,7 @@ Il riepilogo delle Finals e del campione e calcolato nel frontend da [playoffSta
 
 ### 12.2 Client API e cache browser
 
-[apiGet](../frontend/src/lib/api.ts) usa richieste relative e legge il JSON. Non valida lo schema runtime della risposta. Per un errore di rete mostra il backend standard `127.0.0.1:4001`; il messaggio non si adatta a porte personalizzate. Una risposta vuota genera un errore esplicito, un JSON malformato un errore di parsing.
+[apiGet](../frontend/src/lib/api.ts) usa la base API configurata e legge il JSON. Non valida lo schema runtime della risposta. Per un errore di rete segnala che il servizio NBA non e raggiungibile, senza indicare un backend locale quando il sito e in produzione. Una risposta vuota genera un errore esplicito, un JSON malformato un errore di parsing.
 
 Le opzioni globali di TanStack Query sono: `retry: 1`, `staleTime: 15000`, `refetchInterval: 45000`, refresh anche in background, al focus della finestra e alla riconnessione. La pagina playoff usa un intervallo di 30 secondi. La cache Query vive in memoria nel browser e non e la stessa cache del backend.
 

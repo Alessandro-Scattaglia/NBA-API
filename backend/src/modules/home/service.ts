@@ -2,7 +2,7 @@ import type { ApiEnvelope, HomeResponse } from "../../types/dto/index.js";
 import { getCurrentSeason, getHomeSpotlightMode } from "../../config/season.js";
 import { addCalendarDays, getItalianDate } from "../../utils/date.js";
 import { buildLeaderCategories } from "../leaders/service.js";
-import { loadCalendarRange, loadPlayerCatalog, loadStandings, loadTodayGames, splitByConference } from "../shared/datasets.js";
+import { loadCalendarRange, loadPlayerCatalog, loadStandings, splitByConference, withTimeout } from "../shared/datasets.js";
 import { toEnvelope } from "../shared/envelope.js";
 import type { ServiceDeps } from "../shared/types.js";
 
@@ -15,12 +15,18 @@ export function createHomeService(deps: ServiceDeps) {
     async getHome(): Promise<ApiEnvelope<HomeResponse>> {
       const today = getItalianDate();
       const nextWeek = addCalendarDays(today, 7);
+      const timeoutMs = Math.min(deps.runtimeEnv?.requestTimeoutMs ?? 6_000, 2_000);
       const [todayResult, standingsResult, calendarResult, playersResult] = await Promise.allSettled([
-        loadTodayGames(deps),
-        loadStandings(deps),
+        loadCalendarRange(deps, today, today),
+        withTimeout(loadStandings(deps), timeoutMs, "home standings"),
         loadCalendarRange(deps, today, nextWeek),
-        loadPlayerCatalog(deps)
+        withTimeout(loadPlayerCatalog(deps), timeoutMs, "home player leaders")
       ]);
+      for (const result of [todayResult, standingsResult, calendarResult, playersResult]) {
+        if (result.status === "rejected") {
+          console.warn("[home] Dataset unavailable", result.reason instanceof Error ? result.reason.message : result.reason);
+        }
+      }
 
       const todayState = todayResult.status === "fulfilled" ? todayResult.value : null;
       const standingsState = standingsResult.status === "fulfilled" ? standingsResult.value : null;

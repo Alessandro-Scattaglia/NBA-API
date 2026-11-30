@@ -1,8 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
-import { apiGet, apiPost } from "../../lib/api";
+import { apiGet } from "../../lib/api";
 import type { HomeResponse } from "../../lib/types";
 import { DataStamp, EmptyState, ErrorState, LoadingState, PageHeader } from "../../components/common/States";
+import { NbaImage } from "../../components/common/NbaImage";
 import { SurfaceCard } from "../../components/cards/SurfaceCard";
 import { LeaderPanel } from "../../components/cards/LeaderPanel";
 import { GameList } from "../../components/tables/GameList";
@@ -12,7 +13,6 @@ import type { StandingsResponse } from "../../lib/types";
 import "./HomePage.css";
 
 export function HomePage() {
-  const queryClient = useQueryClient();
   const homeQuery = useQuery({
     queryKey: ["home"],
     queryFn: () => apiGet<HomeResponse>("/api/home"),
@@ -20,57 +20,17 @@ export function HomePage() {
   });
   const standingsQuery = useQuery({
     queryKey: ["standings"],
-    queryFn: () => apiGet<StandingsResponse>("/api/standings")
-  });
-  const refreshMutation = useMutation({
-    mutationFn: () => apiPost<{ status: string }>("/api/refresh"),
-    onSuccess: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["home"] }),
-        queryClient.invalidateQueries({ queryKey: ["standings"] }),
-        queryClient.invalidateQueries({ queryKey: ["insights"] })
-      ]);
-      window.setTimeout(() => {
-        void queryClient.invalidateQueries({ queryKey: ["home"] });
-        void queryClient.invalidateQueries({ queryKey: ["standings"] });
-        void queryClient.invalidateQueries({ queryKey: ["insights"] });
-      }, 4000);
-    }
+    queryFn: () => apiGet<StandingsResponse>("/api/standings"),
+    refetchInterval: 60_000
   });
 
-  if (homeQuery.error) {
-    return <ErrorState message={homeQuery.error.message} />;
-  }
-
-  if (homeQuery.isLoading) {
-    return <LoadingState label="Sto caricando la panoramica NBA..." />;
-  }
-
-  if (!homeQuery.data) {
-    return <EmptyState label="Nessun dato home disponibile." />;
-  }
-
-  const { data, meta } = homeQuery.data;
+  const data = homeQuery.data?.data;
   return (
     <>
       <PageHeader
         title="Home"
         description="Dati NBA aggiornati, classifica e partite in un'unica vista."
-        actions={
-          <button
-            type="button"
-            className="button-primary"
-            onClick={() => refreshMutation.mutate()}
-            disabled={refreshMutation.isPending}
-          >
-            {refreshMutation.isPending ? "Aggiornamento..." : "Aggiorna dati"}
-          </button>
-        }
       />
-
-      <DataStamp updatedAt={meta.updatedAt} stale={meta.stale} />
-      {refreshMutation.isSuccess ? <div className="state-card state-card-success">Aggiornamento richiesto. I dati verranno ricaricati appena disponibili.</div> : null}
-      {refreshMutation.error ? <ErrorState message={refreshMutation.error.message} /> : null}
 
       <section className="home-standings-section">
         <div className="home-section-heading">
@@ -83,7 +43,10 @@ export function HomePage() {
           </Link>
         </div>
         {standingsQuery.error ? <ErrorState message={standingsQuery.error.message} /> : null}
+        {standingsQuery.isLoading ? <LoadingState label="Sto caricando la classifica..." /> : null}
         {standingsQuery.data ? (
+          <>
+          <DataStamp updatedAt={standingsQuery.data.meta.updatedAt} stale={standingsQuery.data.meta.stale} />
           <div className="grid-2 home-standings-grid">
             <SurfaceCard title="Conference Est">
               <StandingsTable teams={standingsQuery.data.data.east} />
@@ -92,9 +55,16 @@ export function HomePage() {
               <StandingsTable teams={standingsQuery.data.data.west} />
             </SurfaceCard>
           </div>
+          </>
         ) : null}
       </section>
 
+      {homeQuery.error ? <ErrorState message={homeQuery.error.message} /> : null}
+      {homeQuery.isLoading ? <LoadingState label="Sto caricando la panoramica NBA..." /> : null}
+      {!homeQuery.isLoading && !homeQuery.error && !data ? <EmptyState label="Nessun dato home disponibile." /> : null}
+      {data && homeQuery.data ? (
+      <>
+      <DataStamp updatedAt={homeQuery.data.meta.updatedAt} stale={homeQuery.data.meta.stale} />
       {data.featuredGame ? (
         <SurfaceCard title="Partita in evidenza" subtitle="La sfida piu` rilevante del momento">
           <Link to={`/games/${data.featuredGame.gameId}`} className="entity-card">
@@ -104,7 +74,7 @@ export function HomePage() {
             </div>
             <div className="game-matchup">
               <div className="game-team">
-                <img src={data.featuredGame.awayTeam.logo} alt="" className="mini-logo" />
+                <NbaImage src={data.featuredGame.awayTeam.logo} alt="" className="mini-logo" />
                 <strong>{data.featuredGame.awayTeam.name}</strong>
               </div>
               <strong>
@@ -112,7 +82,7 @@ export function HomePage() {
               </strong>
               <div className="game-team game-team-right">
                 <strong>{data.featuredGame.homeTeam.name}</strong>
-                <img src={data.featuredGame.homeTeam.logo} alt="" className="mini-logo" />
+                <NbaImage src={data.featuredGame.homeTeam.logo} alt="" className="mini-logo" />
               </div>
             </div>
           </Link>
@@ -124,7 +94,7 @@ export function HomePage() {
           {data.conferenceLeaders.east ? (
             <Link to={`/teams/${data.conferenceLeaders.east.teamId}`} className="entity-card">
               <div className="entity-card-head">
-                <img src={data.conferenceLeaders.east.logo} alt="" />
+                <NbaImage src={data.conferenceLeaders.east.logo} alt="" />
                 <div>
                   <strong>{data.conferenceLeaders.east.name}</strong>
                   <p>
@@ -143,7 +113,7 @@ export function HomePage() {
           {data.conferenceLeaders.west ? (
             <Link to={`/teams/${data.conferenceLeaders.west.teamId}`} className="entity-card">
               <div className="entity-card-head">
-                <img src={data.conferenceLeaders.west.logo} alt="" />
+                <NbaImage src={data.conferenceLeaders.west.logo} alt="" />
                 <div>
                   <strong>{data.conferenceLeaders.west.name}</strong>
                   <p>
@@ -166,7 +136,7 @@ export function HomePage() {
       </div>
 
       <div className="grid-2">
-        <SurfaceCard title="Partite di ieri">
+        <SurfaceCard title="Partite di oggi">
           {data.todayGames.length > 0 ? <GameList games={data.todayGames} /> : <EmptyState label="Oggi non risultano partite." />}
         </SurfaceCard>
         <SurfaceCard title="Prossime partite">
@@ -191,6 +161,8 @@ export function HomePage() {
           <span className="metric-pill">{data.playerLeaders.length} classifiche leader</span>
         </div>
       </section>
+      </>
+      ) : null}
     </>
   );
 }

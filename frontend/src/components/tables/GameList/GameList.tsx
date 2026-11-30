@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { NbaImage } from "../../common/NbaImage";
 import type { GameSummary } from "../../../lib/types";
 import { formatGameDateLabel, formatGameStatusText, formatStatusLabel } from "../../../lib/format";
 import { Badge } from "../../common/States";
@@ -18,7 +19,7 @@ export function GameList({ games, teamId }: { games: GameSummary[]; teamId?: num
 
           <div className="game-matchup">
             <div className="game-team">
-              <img src={game.awayTeam.logo} alt="" className="mini-logo" />
+              <NbaImage src={game.awayTeam.logo} alt="" className="mini-logo" />
               <span>{game.awayTeam.code}</span>
             </div>
             <strong>
@@ -26,7 +27,7 @@ export function GameList({ games, teamId }: { games: GameSummary[]; teamId?: num
             </strong>
             <div className="game-team game-team-right">
               <span>{game.homeTeam.code}</span>
-              <img src={game.homeTeam.logo} alt="" className="mini-logo" />
+              <NbaImage src={game.homeTeam.logo} alt="" className="mini-logo" />
             </div>
           </div>
 

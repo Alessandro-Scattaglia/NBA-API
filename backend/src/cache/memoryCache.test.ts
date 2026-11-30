@@ -1,7 +1,40 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { MemoryCache } from "./memoryCache.js";
 
 describe("MemoryCache with KV", () => {
+  it("deduplicates cold loads and propagates their failure to every caller", async () => {
+    const cache = new MemoryCache();
+    let rejectLoad!: (error: Error) => void;
+    const loader = vi.fn(() => new Promise<string[]>((_resolve, reject) => { rejectLoad = reject; }));
+    const first = cache.getOrLoad("cold", 60_000, loader);
+    const second = cache.getOrLoad("cold", 60_000, loader);
+    const results = Promise.allSettled([first, second]);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(loader).toHaveBeenCalledTimes(1);
+    rejectLoad(new Error("Provider failed"));
+    expect((await results).every((result) => result.status === "rejected")).toBe(true);
+    expect((await cache.getOrLoad("cold", 60_000, async () => ["recovered"])).value).toEqual(["recovered"]);
+  });
+
+  it("keeps background work awaitable while returning stale data immediately", async () => {
+    const cache = new MemoryCache();
+    await cache.set("stale", ["previous"], 0);
+    let completeRefresh!: (value: string[]) => void;
+    const state = await cache.getOrLoad("stale", 60_000, () => new Promise<string[]>((resolve) => { completeRefresh = resolve; }));
+    expect(state.value).toEqual(["previous"]);
+    expect(state.stale).toBe(true);
+
+    const done = vi.fn();
+    const background = cache.waitForRefreshes().then(done);
+    await Promise.resolve();
+    expect(done).not.toHaveBeenCalled();
+    completeRefresh(["updated"]);
+    await background;
+    expect((await cache.getCached("stale"))?.value).toEqual(["updated"]);
+  });
+
   it("does not write from HTTP cache instances", async () => {
     let writes = 0;
     const kv = { async get() { return null; }, async put() { writes += 1; } };

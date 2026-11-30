@@ -4,7 +4,7 @@ Monorepo locale per una web app NBA moderna composta da backend Hono su Cloudfla
 
 ## Requisiti
 
-- Node.js 22+
+- Node.js 22.12+ (richiesto anche da Wrangler)
 - npm 10+
 - accesso locale alla rete del PC per le chiamate a endpoint ESPN e NBA pubblici
 
@@ -48,6 +48,12 @@ Questo mantiene il comportamento locale, senza necessità di aggiornare costanti
 
 Il frontend usa esclusivamente la stagione determinata dal backend; non è disponibile una selezione manuale di stagioni storiche.
 
+La home aggiorna automaticamente la panoramica ogni 60 secondi; non contiene un
+pulsante di aggiornamento manuale. La classifica viene mostrata indipendentemente
+dal caricamento della panoramica; le partite di oggi seguono il giorno italiano.
+Anche l'API home attende al massimo 2 secondi ciascun dataset: i dati mancanti
+sono segnalati tramite metadati stale e vengono recuperati in background.
+
 ## Fonti dati
 
 Il backend usa endpoint pubblici NBA già esistenti e li gestisce attraverso il client dedicato. Le chiamate sono centralizzate in `backend/src/nba-client/`: ESPN fornisce calendario e fallback dei dettagli, NBA CDN scoreboard/boxscore e NBA Stats statistiche/classifiche. Le risposte vuote o non valide non sostituiscono snapshot validi.
@@ -61,6 +67,8 @@ La cache L1 in memoria è gestita da `backend/src/cache/memoryCache.ts`; in Clou
 - refresh in background;
 - dato stale mantenuto fino al refresh;
 - deduplicazione delle richieste concorrenti;
+- cache L1 riutilizzata tra richieste nello stesso Worker e refresh mantenuti
+  attivi tramite `waitUntil`;
 - statistiche di health check via `/api/health`.
 
 ## Gestione errori
@@ -116,6 +124,12 @@ I Cron Trigger configurati aggiornano scoreboard/live ogni 2 minuti, calendario
 ogni 6 ore e dataset stagionali ogni giorno; il Worker esegue ogni refresh in modo
 indipendente.
 
+Il calendario carica le fonti in parallelo. Nelle richieste HTTP ogni fonte ha un
+budget di 2 secondi: se una fonte non arriva in tempo, i dati delle altre fonti
+disponibili sono mostrati come non aggiornati e il caricamento continua in
+background. Se nessuna fonte calendario risponde, viene segnalato un errore.
+I refresh pianificati non usano questo limite.
+
 ## Test e build
 
 Il progetto include test con Vitest per backend e frontend. Il comando root esegue entrambe le suite e controlla le fondamenta di stagione e cache.
@@ -131,8 +145,9 @@ npm run build --workspace frontend
 npm run preview --workspace frontend
 ```
 
-Con il preview aperto, verificare anche un refresh diretto su `/NBA-API/standings`,
-`/NBA-API/players` e su una pagina dettaglio. Il workflow pubblica una copia di
+Con il preview standard aperto, verificare anche un refresh diretto su `/standings`,
+`/players` e su una pagina dettaglio. In produzione i percorsi includono il prefisso
+`/NBA-API/`, impostato dal workflow tramite `VITE_BASE_PATH`. Il workflow pubblica una copia di
 `index.html` come `404.html`, necessaria perché GitHub Pages possa avviare React
 anche quando si apre direttamente una rotta interna.
 

@@ -290,22 +290,53 @@ export function buildStandingsFromScheduleSnapshot(scheduleGames: GameSummary[])
     return null;
   }
 
-  const recordsByTeamId = new Map<number, TeamRecordSnapshot>();
+  const recordsByTeamId = new Map<number, TeamRecordSnapshot>(
+    TEAM_DIRECTORY.map((team) => [team.teamId, { wins: 0, losses: 0, observedAt: "" }])
+  );
+
+  for (const game of completedGames) {
+    const home = recordsByTeamId.get(game.homeTeam.teamId);
+    const away = recordsByTeamId.get(game.awayTeam.teamId);
+    if (!home || !away) {
+      continue;
+    }
+
+    const homeScore = game.homeTeam.score;
+    const awayScore = game.awayTeam.score;
+    if (homeScore === null || awayScore === null) {
+      continue;
+    }
+
+    const homeWon = homeScore > awayScore;
+    home.wins += homeWon ? 1 : 0;
+    home.losses += homeWon ? 0 : 1;
+    home.observedAt = game.dateTimeUtc > home.observedAt ? game.dateTimeUtc : home.observedAt;
+
+    away.wins += homeWon ? 0 : 1;
+    away.losses += homeWon ? 1 : 0;
+    away.observedAt = game.dateTimeUtc > away.observedAt ? game.dateTimeUtc : away.observedAt;
+  }
 
   for (const game of scheduleGames) {
     const homeRecord = parseTeamRecord(game.homeTeam.record);
     if (homeRecord) {
-      upsertLatestRecord(recordsByTeamId, game.homeTeam.teamId, homeRecord, game.dateTimeUtc);
+      const current = recordsByTeamId.get(game.homeTeam.teamId);
+      const currentGames = current ? current.wins + current.losses : 0;
+      const candidateGames = homeRecord.wins + homeRecord.losses;
+      if (candidateGames >= currentGames) {
+        upsertLatestRecord(recordsByTeamId, game.homeTeam.teamId, homeRecord, game.dateTimeUtc);
+      }
     }
 
     const awayRecord = parseTeamRecord(game.awayTeam.record);
     if (awayRecord) {
-      upsertLatestRecord(recordsByTeamId, game.awayTeam.teamId, awayRecord, game.dateTimeUtc);
+      const current = recordsByTeamId.get(game.awayTeam.teamId);
+      const currentGames = current ? current.wins + current.losses : 0;
+      const candidateGames = awayRecord.wins + awayRecord.losses;
+      if (candidateGames >= currentGames) {
+        upsertLatestRecord(recordsByTeamId, game.awayTeam.teamId, awayRecord, game.dateTimeUtc);
+      }
     }
-  }
-
-  if (recordsByTeamId.size !== TEAM_DIRECTORY.length) {
-    return null;
   }
 
   const rows = [...buildConferenceRows("East", recordsByTeamId), ...buildConferenceRows("West", recordsByTeamId)];
@@ -585,7 +616,7 @@ function getIsoDateDaysAgo(days: number) {
   return date.toISOString().slice(0, 10);
 }
 
-async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string) {
+export async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string) {
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
   const timeoutPromise = new Promise<never>((_resolve, reject) => {
@@ -1321,16 +1352,7 @@ export async function fetchTodayGamesFromProvider(deps: ServiceDeps) {
     const response = (await deps.client.getLiveScoreboard()) as { scoreboard?: { games?: Array<Record<string, unknown>> } };
     return (response.scoreboard?.games ?? []).map((game) => mapLiveGame(game));
   };
-  const cached = await getCache(deps).getOrLoad(key, TTL.live, loader, true, () => true);
-  if (Date.now() - Date.parse(cached.updatedAt) <= TTL.live && !cached.value.some((game) => game.status === "live")) return cached;
-  try {
-    const value = await loader();
-    const updatedAt = new Date().toISOString();
-    await getCache(deps).set(key, value, TTL.live, updatedAt, false);
-    return { value, updatedAt, stale: false };
-  } catch {
-    return { ...cached, stale: true };
-  }
+  return getCache(deps).getOrLoad(key, TTL.live, loader, true, () => true);
 }
 
 export function liveStandingsSignature(games: GameSummary[]) {
@@ -1442,11 +1464,13 @@ export async function loadRecentGames(deps: ServiceDeps, days = 45) {
 
 export async function loadCalendarRange(deps: ServiceDeps, from?: string, to?: string, forceRefresh = false) {
   const range = clampToSeason(from, to);
-  const key = `calendar:v6:${range.from}:${range.to}`;
+  const key = `calendar:v7:${range.from}:${range.to}`;
+  const isCurrentDay = range.from <= getItalianDate() && range.to >= getItalianDate();
+  const providerTimeoutMs = Math.min(deps.runtimeEnv?.requestTimeoutMs ?? 6_000, 2_000);
+  const ttl = isCurrentDay ? TTL.live : TTL.calendar;
 
   const loader = async () => {
-    let espnGames: GameSummary[] = [];
-    try {
+    const loadEspnGames = async () => {
       let response: { data?: unknown[] };
       if (range.from === range.to && deps.client.getEspnScoreboardByDate) {
         // An Italian day can contain late US-Eastern games from the previous
@@ -1464,23 +1488,41 @@ export async function loadCalendarRange(deps: ServiceDeps, from?: string, to?: s
       } else {
         response = (await deps.client.getGamesSchedule(range.from, range.to)) as { data?: unknown[] };
       }
-      espnGames = mapEspnScoreboardGames({ events: response.data ?? [] }).filter((game) => {
+      return mapEspnScoreboardGames({ events: response.data ?? [] }).filter((game) => {
         const date = getCalendarDate(game.dateTimeUtc);
         return date >= range.from && date <= range.to;
       });
-    } catch (error) {
-      console.warn("[calendar] ESPN failed; using NBA CDN schedule fallback.", error instanceof Error ? error.message : error);
+    };
+    const espnKey = `espn-calendar:${range.from}:${range.to}`;
+    const espnRequest = forceRefresh
+      ? getCache(deps).refresh(espnKey, ttl, loadEspnGames, () => true, undefined, false)
+      : getCache(deps).getOrLoad(espnKey, ttl, loadEspnGames, true, () => true, undefined, false);
+    const [espnResult, cdnResult, liveResult] = await Promise.allSettled([
+      forceRefresh ? espnRequest : withTimeout(espnRequest, providerTimeoutMs, "ESPN calendar"),
+      forceRefresh
+        ? loadScheduleSnapshotGames(deps, true)
+        : withTimeout(loadScheduleSnapshotGames(deps), providerTimeoutMs, "NBA calendar enrichment"),
+      isCurrentDay
+        ? forceRefresh
+          ? loadTodayGames(deps, true)
+          : withTimeout(fetchTodayGamesFromProvider(deps), providerTimeoutMs, "NBA live scoreboard")
+        : Promise.resolve(null)
+    ]);
+    const espnGames = espnResult.status === "fulfilled" ? espnResult.value.value : [];
+    const cdnGames = cdnResult.status === "fulfilled"
+      ? cdnResult.value.value.filter((game) => {
+        const date = getCalendarDate(game.dateTimeUtc);
+        return date >= range.from && date <= range.to;
+      })
+      : [];
+    for (const [index, result] of [espnResult, cdnResult, liveResult].entries()) {
+      if (result.status === "rejected") {
+        console.warn(`[calendar] ${["ESPN", "NBA CDN schedule", "NBA live scoreboard"][index]} unavailable`,
+          result.reason instanceof Error ? result.reason.message : result.reason);
+      }
     }
-
-    let cdnGames: GameSummary[] = [];
-    try {
-      const snapshot = await loadScheduleSnapshotGames(deps, forceRefresh);
-      cdnGames = snapshot.value.filter((game) => {
-        const date = getCalendarDate(game.dateTimeUtc);
-        return date >= range.from && date <= range.to;
-      });
-    } catch (error) {
-      console.warn("[calendar] NBA CDN schedule failed.", error instanceof Error ? error.message : error);
+    if (espnResult.status === "rejected" && cdnResult.status === "rejected") {
+      throw new Error("All calendar sources failed.");
     }
 
     const buildMergeKey = (game: GameSummary) => {
@@ -1492,7 +1534,13 @@ export async function loadCalendarRange(deps: ServiceDeps, from?: string, to?: s
       const statusRank = { scheduled: 0, live: 1, final: 2 } as const;
       const secondaryIsMoreAdvanced = statusRank[secondary.status] > statusRank[primary.status];
       const useSecondaryStatus = secondaryIsMoreAdvanced;
-      const useSecondaryScores = secondary.status === "final" && primary.status !== "final";
+      const primaryHasScores = primary.homeTeam.score !== null && primary.awayTeam.score !== null;
+      const secondaryHasScores = secondary.homeTeam.score !== null && secondary.awayTeam.score !== null;
+      const useSecondaryScores =
+        secondaryHasScores &&
+        (secondary.status === "final" ||
+          !primaryHasScores ||
+          statusRank[secondary.status] >= statusRank[primary.status]);
 
       return {
         ...primary,
@@ -1519,16 +1567,11 @@ export async function loadCalendarRange(deps: ServiceDeps, from?: string, to?: s
       const key = buildMergeKey(game);
       mergedByKey.set(key, espnByKey.has(key) ? mergeGameData(espnByKey.get(key)!, game) : game);
     }
-    if (range.from <= getItalianDate() && range.to >= getItalianDate()) {
-      try {
-        const liveResponse = (await deps.client.getLiveScoreboard()) as { scoreboard?: { games?: Array<Record<string, unknown>> } };
-        for (const game of (liveResponse.scoreboard?.games ?? []).map((item) => mapLiveGame(item))) {
-          const key = buildMergeKey(game);
-          const current = mergedByKey.get(key);
-          mergedByKey.set(key, current ? mergeGameData(current, game) : game);
-        }
-      } catch (error) {
-        console.warn("[calendar] live scoreboard unavailable; keeping scheduled data", error instanceof Error ? error.message : error);
+    if (liveResult.status === "fulfilled" && liveResult.value) {
+      for (const game of liveResult.value.value) {
+        const key = buildMergeKey(game);
+        const current = mergedByKey.get(key);
+        mergedByKey.set(key, current ? mergeGameData(current, game) : game);
       }
     }
 
@@ -1537,13 +1580,29 @@ export async function loadCalendarRange(deps: ServiceDeps, from?: string, to?: s
       return date >= range.from && date <= range.to;
     });
 
-    return merged.sort((left, right) => left.dateTimeUtc.localeCompare(right.dateTimeUtc));
+    return {
+      games: merged.sort((left, right) => left.dateTimeUtc.localeCompare(right.dateTimeUtc)),
+      partial: espnResult.status === "rejected" || cdnResult.status === "rejected" ||
+        liveResult.status === "rejected" ||
+        (espnResult.status === "fulfilled" && espnResult.value.stale) ||
+        (cdnResult.status === "fulfilled" && cdnResult.value.stale) ||
+        (liveResult.status === "fulfilled" && Boolean(liveResult.value?.stale))
+    };
   };
-  const isCurrentDay = range.from <= getItalianDate() && range.to >= getItalianDate();
-  const ttl = isCurrentDay ? TTL.live : TTL.calendar;
   // An empty day is a valid calendar response (there may simply be no games).
   const state = forceRefresh ? await getCache(deps).refresh(key, ttl, loader, () => true) : await getCache(deps).getOrLoad(key, ttl, loader, true, () => true);
-  return { ...state, value: state.value.filter((game) => { const date = getCalendarDate(game.dateTimeUtc); return date >= range.from && date <= range.to; }) };
+  if (state.value.partial && !state.stale) {
+    // Retry partial snapshots on the next read without blocking the response.
+    await getCache(deps).set(key, state.value, 0, state.updatedAt);
+  }
+  return {
+    ...state,
+    stale: state.stale || state.value.partial,
+    value: state.value.games.filter((game) => {
+      const date = getCalendarDate(game.dateTimeUtc);
+      return date >= range.from && date <= range.to;
+    })
+  };
 }
 
 export function splitByConference(rows: StandingsRow[]) {
