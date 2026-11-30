@@ -19,6 +19,8 @@ export function PlayersPage() {
     queryKey: ["players", searchParams.toString()],
     queryFn: () => apiGet<PlayersResponse>(buildQueryString(searchParams))
   });
+  const page = query.data?.data.page ?? 1;
+  const pageCount = query.data ? Math.max(1, Math.ceil(query.data.data.total / query.data.data.pageSize)) : 1;
 
   const updateParam = (key: string, value: string) => {
     const next = new URLSearchParams(searchParams);
@@ -106,6 +108,17 @@ export function PlayersPage() {
             ) : (
               <EmptyState label="Nessun giocatore corrisponde ai filtri attivi." />
             )}
+            {pageCount > 1 ? (
+              <nav className="players-pagination" aria-label="Pagine giocatori">
+                <button type="button" disabled={page <= 1} onClick={() => updateParam("page", String(page - 1))}>
+                  Precedente
+                </button>
+                <span>Pagina {page} di {pageCount}</span>
+                <button type="button" disabled={page >= pageCount} onClick={() => updateParam("page", String(page + 1))}>
+                  Successiva
+                </button>
+              </nav>
+            ) : null}
           </SurfaceCard>
         </>
       ) : null}

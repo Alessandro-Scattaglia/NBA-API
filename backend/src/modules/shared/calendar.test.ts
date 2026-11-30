@@ -2,10 +2,64 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createNbaApiClient } from "../../nba-client/client.js";
 import { MemoryCache } from "../../cache/memoryCache.js";
 import { SEASON_END_DATE, SEASON_START_DATE } from "../../config/season.js";
-import { loadCalendarRange } from "./datasets.js";
+import { loadCalendarRange, loadRecentGames } from "./datasets.js";
 
 describe("calendar provider merge", () => {
   afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
+
+  it("keeps still-valid recent games across Italian midnight when the provider fails", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-30T22:58:00Z"));
+    const client = createNbaApiClient();
+    const fetch = vi.spyOn(client, "getGamesSchedule").mockResolvedValue({ data: [
+      ...["2026-11-24", "2026-11-29"].map((date) => ({
+        id: date, date: `${date}T20:00:00Z`, competitions: [{
+          date: `${date}T20:00:00Z`, competitors: [
+            { homeAway: "home", team: { abbreviation: "BOS" }, score: "100" },
+            { homeAway: "away", team: { abbreviation: "LAL" }, score: "90" }
+          ], status: { type: { state: "post", description: "Final" } }
+        }]
+      }))
+    ] });
+    const cache = new MemoryCache();
+    expect(await loadRecentGames({ client, cache }, 7)).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    fetch.mockRejectedValue(new Error("503"));
+    const games = await loadRecentGames({ client, cache }, 7);
+    await cache.waitForRefreshes();
+    expect(games.map((game) => game.gameId)).toEqual(["2026-11-29"]);
+    expect(fetch).toHaveBeenLastCalledWith("2026-11-25", "2026-12-01");
+  });
+
+  it("caches exactly seven Italian calendar days in memory, deduplicates loads and preserves stale data", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-30T23:30:00Z"));
+    const client = createNbaApiClient();
+    const event = (id: string, date: string) => ({
+      id, date, competitions: [{ date, competitors: [
+        { homeAway: "home", team: { abbreviation: "BOS" }, score: "100" },
+        { homeAway: "away", team: { abbreviation: "LAL" }, score: "90" }
+      ], status: { type: { state: "post", description: "Final" } } }]
+    });
+    const fetch = vi.spyOn(client, "getGamesSchedule").mockResolvedValue({ data: [
+      event("outside", "2026-11-24T20:00:00Z"),
+      event("inside", "2026-11-24T23:30:00Z")
+    ] });
+    const kv = { get: vi.fn().mockResolvedValue(null), put: vi.fn().mockResolvedValue(undefined) };
+    const cache = new MemoryCache(kv, true);
+    const [first, second] = await Promise.all([
+      loadRecentGames({ client, cache }, 7), loadRecentGames({ client, cache }, 7)
+    ]);
+    expect(first.map((game) => game.gameId)).toEqual(["inside"]);
+    expect(second).toEqual(first);
+    expect(fetch).toHaveBeenCalledExactlyOnceWith("2026-11-25", "2026-12-01");
+    await vi.advanceTimersByTimeAsync(10 * 60_000 + 1);
+    fetch.mockRejectedValue(new Error("503"));
+    expect(await loadRecentGames({ client, cache }, 7)).toEqual(first);
+    await cache.waitForRefreshes();
+    expect(kv.get).not.toHaveBeenCalled();
+    expect(kv.put).not.toHaveBeenCalled();
+  });
 
   it("returns ESPN data within two seconds when NBA enrichment is slow", async () => {
     vi.useFakeTimers();

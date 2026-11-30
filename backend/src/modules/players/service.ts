@@ -6,6 +6,7 @@ import { mapAllStatsRows, mapStatsRows } from "../../utils/stats.js";
 import { loadPlayerCatalog } from "../shared/datasets.js";
 import { toEnvelope } from "../shared/envelope.js";
 import type { ServiceDeps } from "../shared/types.js";
+import { loadEspnRoster } from "../shared/rosters.js";
 
 type StatsRow = Record<string, unknown>;
 
@@ -70,7 +71,7 @@ export function createPlayersService(deps: ServiceDeps) {
         },
         state.updatedAt,
         state.stale,
-        ["stats.nba.com/playerindex", "stats.nba.com/leaguedashplayerstats", "stats.nba.com/leagueleaders"]
+        ["cdn.nba.com/static/json/staticData/playerIndex.json", "stats.nba.com/playerindex", "content-api-prod.nba.com/public/1/leagues/nba/teams", "stats.nba.com/commonteamroster", "stats.nba.com/leaguedashplayerstats", "stats.nba.com/leagueleaders"]
       );
     },
 
@@ -86,24 +87,24 @@ export function createPlayersService(deps: ServiceDeps) {
           deps.client.getCommonPlayerInfo(playerId),
           deps.client.getPlayerGameLogs(playerId),
           deps.client.getPlayerGameLogs(playerId, "Playoffs"),
-          base.team && deps.client.getEspnRoster ? deps.client.getEspnRoster(base.team.teamId) : Promise.reject(new Error("Roster fallback unavailable"))
+          base.team ? loadEspnRoster(deps, base.team.teamId).then((state) => state.value) : Promise.reject(new Error("Roster fallback unavailable"))
         ]);
 
-        const info = infoResult.status === "fulfilled"
+        const info = infoResult.status === "fulfilled" && infoResult.value
           ? mapAllStatsRows<StatsRow>(infoResult.value).find((row) =>
               getInfoValue(row, ["DISPLAY_FIRST_LAST", "BIRTHDATE", "BIRTH_DATE", "COUNTRY"]).length > 0
             ) ?? mapStatsRows<StatsRow>(infoResult.value)[0] ?? {}
           : {};
         const normalizedName = base.fullName.trim().toLowerCase();
         const rosterAthlete = rosterResult.status === "fulfilled"
-          ? ((rosterResult.value as { athletes?: Array<Record<string, unknown>> }).athletes ?? []).find((athlete) =>
-              String(athlete.fullName ?? athlete.displayName ?? "").trim().toLowerCase() === normalizedName
+          ? rosterResult.value.athletes.find((athlete) =>
+              athlete.fullName.trim().toLowerCase() === normalizedName
             )
           : undefined;
         const rosterPosition = rosterAthlete?.position as Record<string, unknown> | undefined;
         const allGameLogs = [
-          ...(playoffGameLogsResult.status === "fulfilled" ? mapStatsRows<StatsRow>(playoffGameLogsResult.value) : []),
-          ...(gameLogsResult.status === "fulfilled" ? mapStatsRows<StatsRow>(gameLogsResult.value) : [])
+          ...(playoffGameLogsResult.status === "fulfilled" && playoffGameLogsResult.value ? mapStatsRows<StatsRow>(playoffGameLogsResult.value) : []),
+          ...(gameLogsResult.status === "fulfilled" && gameLogsResult.value ? mapStatsRows<StatsRow>(gameLogsResult.value) : [])
         ].sort((a, b) => {
           const dateA = new Date(String(a.GAME_DATE ?? 0)).getTime();
           const dateB = new Date(String(b.GAME_DATE ?? 0)).getTime();

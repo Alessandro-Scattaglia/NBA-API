@@ -48,12 +48,12 @@ function topPlayers(players: PlayerSummary[], selector: (player: PlayerSummary) 
     .map((player) => ({
       player,
       value: selector(player),
-      gamesPlayed: player.averages?.gamesPlayed ?? 0
+      gamesPlayed: player.averages?.gamesPlayed ?? null
     }))
     .filter((entry) => entry.value > 0)
     .sort(
       (left, right) =>
-        right.value - left.value || right.gamesPlayed - left.gamesPlayed || left.player.fullName.localeCompare(right.player.fullName)
+        right.value - left.value || (right.gamesPlayed ?? 0) - (left.gamesPlayed ?? 0) || left.player.fullName.localeCompare(right.player.fullName)
     )
     .slice(0, limit)
     .map(({ player, value, gamesPlayed }) => ({

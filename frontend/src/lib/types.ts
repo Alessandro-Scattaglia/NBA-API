@@ -90,21 +90,22 @@ export interface StandingsRow extends TeamSummary {
 }
 
 export interface PlayerAverageLine {
-  gamesPlayed: number;
-  minutes: number;
-  points: number;
-  rebounds: number;
-  assists: number;
-  steals: number;
-  blocks: number;
-  threesMade: number;
-  fgPct: number;
-  threePct: number;
-  ftPct: number;
+  gamesPlayed: number | null;
+  minutes: number | null;
+  points: number | null;
+  rebounds: number | null;
+  assists: number | null;
+  steals: number | null;
+  blocks: number | null;
+  threesMade: number | null;
+  fgPct: number | null;
+  threePct: number | null;
+  ftPct: number | null;
 }
 
 export interface PlayerSummary {
   playerId: number;
+  statisticsStale?: boolean;
   firstName: string;
   lastName: string;
   fullName: string;
@@ -213,7 +214,7 @@ export interface LeaderRow {
   headshot: string;
   team: TeamReference | null;
   value: number;
-  gamesPlayed: number;
+  gamesPlayed: number | null;
 }
 
 export interface LeaderCategory {

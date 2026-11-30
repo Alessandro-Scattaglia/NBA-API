@@ -16,7 +16,7 @@ export function PlayerDetailPage() {
     queryFn: () => apiGet<PlayerDetail>(`/api/players/${playerId}`)
   });
 
-  if (query.error) {
+  if (query.error && !query.data) {
     return <ErrorState message={query.error.message} />;
   }
 
@@ -37,6 +37,7 @@ export function PlayerDetailPage() {
         description="Profilo giocatore con bio, squadra attuale, medie stagionali e ultime partite."
         showBackButton
       />
+      {query.error ? <ErrorState message={query.error.message} /> : null}
 
       <SurfaceCard>
         <div className="player-detail-hero">

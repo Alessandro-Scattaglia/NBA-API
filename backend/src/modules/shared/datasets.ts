@@ -1,7 +1,7 @@
 import { cache } from "../../cache/memoryCache.js";
 import { createRuntimeEnv } from "../../config/env.js";
 import { TEAM_DIRECTORY, getTeamIdentity, getTeamIdentityByCode } from "../../config/teams.js";
-import { getCurrentSeason, SEASON_END_DATE, SEASON_END_YEAR, SEASON_START_DATE, TTL } from "../../config/season.js";
+import { getCurrentSeason, SEASON_END_DATE, SEASON_START_DATE, TTL } from "../../config/season.js";
 import type {
   GamePhase,
   GameSummary,
@@ -17,6 +17,7 @@ import { mapAllStatsRows, mapStatsRows } from "../../utils/stats.js";
 import type { NbaApiClient } from "../../nba-client/client.js";
 import type { ServiceDeps } from "./types.js";
 import { canonicalGameId, registerGameIdentity } from "./gameIdentity.js";
+import { loadCurrentRosters } from "./rosters.js";
 
 type StatsRow = Record<string, unknown>;
 type TeamRecordSnapshot = {
@@ -283,10 +284,22 @@ function buildConferenceRows(
 }
 
 export function buildStandingsFromScheduleSnapshot(scheduleGames: GameSummary[]): StandingsRow[] | null {
+  scheduleGames = Array.from(new Map(scheduleGames.filter((game) => game.phase === "regular-season")
+    .map((game) => [game.gameId, game])).values());
   const completedGames = scheduleGames.filter(
-    (game) => game.status === "final" && game.homeTeam.score !== null && game.awayTeam.score !== null
+    (game) => game.status === "final" && Number.isFinite(game.homeTeam.score) &&
+      Number.isFinite(game.awayTeam.score) && game.homeTeam.score !== game.awayTeam.score
   );
-  if (completedGames.length === 0) {
+  const observedTeams = new Set(completedGames.flatMap((game) => [game.homeTeam.teamId, game.awayTeam.teamId]));
+  const scheduledCounts = new Map<number, number>();
+  for (const game of scheduleGames) {
+    for (const teamId of [game.homeTeam.teamId, game.awayTeam.teamId]) {
+      scheduledCounts.set(teamId, (scheduledCounts.get(teamId) ?? 0) + 1);
+    }
+  }
+  if (completedGames.length === 0 || !TEAM_DIRECTORY.every((team) =>
+    observedTeams.has(team.teamId) && (scheduledCounts.get(team.teamId) ?? 0) >= 82
+  )) {
     return null;
   }
 
@@ -611,11 +624,6 @@ function getCalendarDate(dateTimeUtc: string) {
   return getItalianDate(dateTimeUtc);
 }
 
-function getIsoDateDaysAgo(days: number) {
-  const date = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-  return date.toISOString().slice(0, 10);
-}
-
 export async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string) {
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
@@ -781,48 +789,34 @@ export async function loadStandings(deps: ServiceDeps, forceRefresh = false) {
         .map((row) => mapStandingsRow(row, playoffByTeamId.get(getNumber(row, ["TeamID", "TEAM_ID"]))))
         .filter((row): row is StandingsRow => row !== null);
 
-      if (mappedRows.length === TEAM_DIRECTORY.length && mappedRows.some((row) => row.gamesPlayed > 0)) {
+      if (mappedRows.length === TEAM_DIRECTORY.length &&
+        new Set(mappedRows.map((row) => row.teamId)).size === TEAM_DIRECTORY.length &&
+        mappedRows.some((row) => row.gamesPlayed > 0)) {
         const missingForm = mappedRows.some((row) => row.lastTen === "--" || row.streak === "--");
         if (missingForm) {
-          const scheduleState = await withTimeout(
-            loadScheduleSnapshotGames(deps),
-            STANDINGS_LOAD_TIMEOUT_MS,
-            "standings form"
-          );
-          const scheduleRowsByTeam = buildScheduleFormByTeam(scheduleState.value);
-          return assignDivisionRanks(mappedRows
-            .map((row) => {
-              const scheduleRow = scheduleRowsByTeam.get(row.teamId);
-              return {
-                ...row,
-                lastTen: row.lastTen === "--" ? scheduleRow?.lastTen ?? row.lastTen : row.lastTen,
-                streak: row.streak === "--" ? scheduleRow?.streak ?? row.streak : row.streak
-              };
-            })
-            .sort((left, right) => left.conference.localeCompare(right.conference) || left.seed - right.seed));
+          try {
+            const scheduleState = await withTimeout(
+              loadScheduleSnapshotGames(deps),
+              STANDINGS_LOAD_TIMEOUT_MS,
+              "standings form"
+            );
+            const scheduleRowsByTeam = buildScheduleFormByTeam(scheduleState.value);
+            for (const row of mappedRows) {
+              const form = scheduleRowsByTeam.get(row.teamId);
+              if (row.lastTen === "--") row.lastTen = form?.lastTen ?? row.lastTen;
+              if (row.streak === "--") row.streak = form?.streak ?? row.streak;
+            }
+          } catch (error) {
+            console.warn("[standings] Optional form unavailable", error instanceof Error ? error.message : error);
+          }
         }
 
         return assignDivisionRanks(
           mappedRows.sort((left, right) => left.conference.localeCompare(right.conference) || left.seed - right.seed)
         );
       }
-    } catch {
-      // Fall back to schedule snapshot when stats endpoints are unavailable or too slow.
-    }
-
-    if (deps.client.getGamesSchedule) {
-      try {
-        const response = (await deps.client.getGamesSchedule(getIsoDateDaysAgo(45), getIsoDateDaysAgo(0))) as {
-          data?: unknown[];
-        };
-        const espnGames = mapEspnScoreboardGames({ events: response.data ?? [] });
-        if (espnGames.length > 0) {
-          const fallback = buildStandingsFromScheduleSnapshot(espnGames);
-          if (fallback) return fallback;
-        }
-      } catch (error) {
-        console.warn("[standings] ESPN range fallback failed", error instanceof Error ? error.message : error);
-      }
+    } catch (error) {
+      console.warn("[standings] Stats unavailable", error instanceof Error ? error.message : error);
     }
 
     try {
@@ -846,40 +840,11 @@ export async function loadStandings(deps: ServiceDeps, forceRefresh = false) {
         const fallback = buildStandingsFromScheduleSnapshot(scheduleState.value);
         if (fallback) return fallback;
       }
-
-      if (deps.client.getEspnScoreboardByDate) {
-        try {
-          const espnGames = mapEspnScoreboardGames(
-            await deps.client.getEspnScoreboardByDate(`${SEASON_END_YEAR}-04-12`)
-          );
-          if (espnGames.length > 0) {
-            const fallback = buildStandingsFromScheduleSnapshot(espnGames);
-            if (fallback) return fallback;
-          }
-          console.warn("[standings] ESPN fallback returned no mappable games");
-        } catch (error) {
-          console.warn("[standings] ESPN fallback failed", error instanceof Error ? error.message : error);
-        }
-      }
-
-      throw new Error("No complete standings snapshot is available.");
-    } catch {
-      if (deps.client.getEspnScoreboardByDate) {
-        try {
-          const espnGames = mapEspnScoreboardGames(
-            await deps.client.getEspnScoreboardByDate(`${SEASON_END_YEAR}-04-12`)
-          );
-          if (espnGames.length > 0) {
-            const fallback = buildStandingsFromScheduleSnapshot(espnGames);
-            if (fallback) return fallback;
-          }
-        } catch {
-          // Continue with the directory fallback below.
-        }
-      }
-
-      throw new Error("No complete standings snapshot is available.");
+    } catch (error) {
+      console.warn("[standings] NBA schedule snapshot fallback failed", error instanceof Error ? error.message : error);
     }
+
+    throw new Error("No complete standings snapshot is available.");
   };
   const cacheStore = getCache(deps);
   return forceRefresh
@@ -888,8 +853,9 @@ export async function loadStandings(deps: ServiceDeps, forceRefresh = false) {
 }
 
 export async function loadPlayerCatalog(deps: ServiceDeps, forceRefresh = false) {
-  const key = `players-catalog:${getCurrentSeason()}`;
+  const key = `players-catalog:v3-official-rosters:${getCurrentSeason()}`;
   const loader = async () => {
+    const previous = await getCache(deps).getCached<PlayerSummary[]>(key, false);
     const leagueLeadersRequest = deps.client.getLeagueLeaders
       ? deps.client.getLeagueLeaders("PTS")
       : Promise.reject(new Error("leagueleaders endpoint not available"));
@@ -900,42 +866,12 @@ export async function loadPlayerCatalog(deps: ServiceDeps, forceRefresh = false)
       leagueLeadersRequest
     ]);
 
-    if (
-      playerIndexResult.status === "rejected" &&
-      playerStatsResult.status === "rejected" &&
-      leagueLeadersResult.status === "rejected"
-    ) {
-      if (deps.client.getEspnRoster) {
-        const rosterResults = await Promise.allSettled(
-          TEAM_DIRECTORY.map((team) => deps.client.getEspnRoster!(team.teamId))
-        );
-        const rosterPlayers = rosterResults.flatMap((result, index) => {
-          if (result.status !== "fulfilled") return [];
-          const team = TEAM_DIRECTORY[index];
-          const athletes = (result.value as { athletes?: Array<Record<string, unknown>> }).athletes ?? [];
-          return athletes.map((athlete) => {
-            const position = athlete.position as Record<string, unknown> | undefined;
-            const headshot = athlete.headshot as Record<string, unknown> | undefined;
-            return {
-              playerId: safeNumber(athlete.id),
-              firstName: String(athlete.firstName ?? ""),
-              lastName: String(athlete.lastName ?? ""),
-              fullName: String(athlete.fullName ?? athlete.displayName ?? "Player"),
-              headshot: String(headshot?.href ?? ""),
-              team: resolveTeamReference(team.teamId, team.code),
-              jersey: String(athlete.jersey ?? "") || null,
-              position: String(position?.abbreviation ?? "") || null,
-              height: String(athlete.displayHeight ?? "") || null,
-              weight: String(athlete.displayWeight ?? "") || null,
-              averages: null
-            } satisfies PlayerSummary;
-          });
-        }).filter((player) => player.playerId > 0);
-
-        if (rosterPlayers.length > 0) return rosterPlayers.sort((left, right) => left.fullName.localeCompare(right.fullName));
+    for (const [source, result] of [
+      ["player index", playerIndexResult], ["player stats", playerStatsResult], ["league leaders", leagueLeadersResult]
+    ] as const) {
+      if (result.status === "rejected") {
+        console.warn(`[players] Optional ${source} unavailable`, result.reason instanceof Error ? result.reason.message : result.reason);
       }
-
-      throw new Error("Unable to load player index, player stats, league leaders, and ESPN rosters");
     }
 
     const playerRows = playerIndexResult.status === "fulfilled" ? mapStatsRows<StatsRow>(playerIndexResult.value) : [];
@@ -957,19 +893,21 @@ export async function loadPlayerCatalog(deps: ServiceDeps, forceRefresh = false)
         return;
       }
 
-      statsByPlayerId.set(playerId, {
-        gamesPlayed: getNumber(row, ["GP"]),
-        minutes: round(getNumber(row, ["MIN"])),
-        points: round(getNumber(row, ["PTS"])),
-        rebounds: round(getNumber(row, ["REB"])),
-        assists: round(getNumber(row, ["AST"])),
-        steals: round(getNumber(row, ["STL"])),
-        blocks: round(getNumber(row, ["BLK"])),
-        threesMade: round(getNumber(row, ["FG3M"])),
-        fgPct: round(getNumber(row, ["FG_PCT"]) * 100, 1),
-        threePct: round(getNumber(row, ["FG3_PCT"]) * 100, 1),
-        ftPct: round(getNumber(row, ["FT_PCT"]) * 100, 1)
-      });
+      if (!statsByPlayerId.has(playerId)) {
+        statsByPlayerId.set(playerId, {
+          gamesPlayed: getOptionalNumber(row, ["GP"]),
+          minutes: getOptionalNumber(row, ["MIN"]),
+          points: getOptionalNumber(row, ["PTS"]),
+          rebounds: getOptionalNumber(row, ["REB"]),
+          assists: getOptionalNumber(row, ["AST"]),
+          steals: getOptionalNumber(row, ["STL"]),
+          blocks: getOptionalNumber(row, ["BLK"]),
+          threesMade: getOptionalNumber(row, ["FG3M"]),
+          fgPct: getOptionalNumber(row, ["FG_PCT"], 100),
+          threePct: getOptionalNumber(row, ["FG3_PCT"], 100),
+          ftPct: getOptionalNumber(row, ["FT_PCT"], 100)
+        });
+      }
 
       statsIdentityByPlayerId.set(playerId, {
         fullName: getString(row, ["PLAYER_NAME", "PLAYER"], `Player ${playerId}`),
@@ -986,6 +924,13 @@ export async function loadPlayerCatalog(deps: ServiceDeps, forceRefresh = false)
       ingestStatsRow(row);
     }
 
+    for (const row of playerRows) {
+      if (getString(row, ["STATS_TIMEFRAME"]) === "Season" &&
+        ["PTS", "REB", "AST"].some((key) => getOptionalNumber(row, [key]) !== null)) {
+        ingestStatsRow(row);
+      }
+    }
+
     const mappedFromIndex = playerRows
       .map((row) => {
         const playerId = getNumber(row, ["PLAYER_ID", "PERSON_ID"]);
@@ -998,9 +943,9 @@ export async function loadPlayerCatalog(deps: ServiceDeps, forceRefresh = false)
         const lastName = getString(row, ["PLAYER_LAST_NAME", "LAST_NAME"]);
         const fullName =
           getString(row, ["PLAYER_NAME", "DISPLAY_FIRST_LAST"]) ||
-          statsIdentity?.fullName ||
           `${firstName} ${lastName}`.trim() ||
-          `Player ${playerId}`;
+          statsIdentity?.fullName || "";
+        if (!fullName) return null;
         const teamId = getNumber(row, ["TEAM_ID"], statsIdentity?.teamId ?? 0);
         const teamCode = getString(
           row,
@@ -1022,71 +967,45 @@ export async function loadPlayerCatalog(deps: ServiceDeps, forceRefresh = false)
           averages: statsByPlayerId.get(playerId) ?? null
         } satisfies PlayerSummary;
       })
-      .filter((player): player is PlayerSummary => player !== null)
-      .filter((player) => player.team !== null || player.averages !== null);
+      .filter((player): player is PlayerSummary => player !== null);
 
-    const mappedFromStats = Array.from(statsIdentityByPlayerId.entries())
-      .map(([playerId, identity]) => {
-        const fullName = identity.fullName.trim() || `Player ${playerId}`;
-        const nameParts = fullName.split(/\s+/).filter(Boolean);
-        const firstName = nameParts[0] ?? "";
-        const lastName = nameParts.slice(1).join(" ");
+    const currentIds = new Set(playerRows.filter((row) =>
+      getNumber(row, ["ROSTER_STATUS"], 0) === 1 && getTeamIdentity(getNumber(row, ["TEAM_ID"])) !== null
+    ).map((row) => getNumber(row, ["PERSON_ID", "PLAYER_ID"])));
+    const indexedRoster = mappedFromIndex.filter((player) => currentIds.has(player.playerId));
+    const representedTeams = new Set(indexedRoster.map((player) => player.team?.teamId));
+    const hasCompleteIndex = indexedRoster.length === currentIds.size &&
+      TEAM_DIRECTORY.every((team) => representedTeams.has(team.teamId)) &&
+      new Set(indexedRoster.map((player) => player.playerId)).size === indexedRoster.length;
+    const roster = hasCompleteIndex ? indexedRoster : await loadCurrentRosters(deps, forceRefresh);
+    const previousById = new Map((previous?.value ?? []).map((player) => [player.playerId, player]));
+    const statsUnavailable = playerStatsResult.status === "rejected" || leagueLeadersResult.status === "rejected";
 
-        return {
-          playerId,
-          firstName,
-          lastName,
-          fullName,
-          headshot: buildPlayerHeadshotUrl(playerId),
-          team: resolveTeamReference(identity.teamId, identity.teamCode),
-          jersey: null,
-          position: null,
-          height: null,
-          weight: null,
-          averages: statsByPlayerId.get(playerId) ?? null
-        } satisfies PlayerSummary;
-      })
-      .filter((player) => player.team !== null || player.averages !== null);
-
-    if (mappedFromIndex.length === 0) {
-      return mappedFromStats.sort((left, right) => left.fullName.localeCompare(right.fullName));
-    }
-
-    const mergedByPlayerId = new Map<number, PlayerSummary>();
-
-    for (const player of mappedFromStats) {
-      mergedByPlayerId.set(player.playerId, player);
-    }
-
-    for (const player of mappedFromIndex) {
-      const existing = mergedByPlayerId.get(player.playerId);
-      if (!existing) {
-        mergedByPlayerId.set(player.playerId, player);
-        continue;
+    return roster.map((player): PlayerSummary => {
+      const currentAverages = statsByPlayerId.get(player.playerId) ?? player.averages;
+      const staleAverages = statsUnavailable ? previousById.get(player.playerId)?.averages : null;
+      const averages = currentAverages ? { ...currentAverages } : staleAverages ?? null;
+      let statisticsStale = !currentAverages && Boolean(staleAverages);
+      if (averages) {
+        for (const metric of Object.keys(averages) as Array<keyof typeof averages>) {
+          if (averages[metric] !== null) continue;
+          const rosterMetric = player.averages?.[metric] ?? null;
+          const cachedMetric = staleAverages?.[metric] ?? null;
+          averages[metric] = rosterMetric ?? cachedMetric;
+          statisticsStale ||= rosterMetric === null && cachedMetric !== null;
+        }
       }
-
-      mergedByPlayerId.set(player.playerId, {
-        ...existing,
+      return {
         ...player,
-        firstName: player.firstName || existing.firstName,
-        lastName: player.lastName || existing.lastName,
-        fullName: player.fullName || existing.fullName,
-        team: player.team ?? existing.team,
-        jersey: player.jersey ?? existing.jersey,
-        position: player.position ?? existing.position,
-        height: player.height ?? existing.height,
-        weight: player.weight ?? existing.weight,
-        averages: player.averages ?? existing.averages
-      });
-    }
-
-    return Array.from(mergedByPlayerId.values())
-      .filter((player) => player.team !== null || player.averages !== null)
-      .sort((left, right) => left.fullName.localeCompare(right.fullName));
+        statisticsStale,
+        averages
+      };
+    }).sort((left, right) => left.fullName.localeCompare(right.fullName));
   };
-  return forceRefresh
+  const state = await (forceRefresh
     ? getCache(deps).refresh(key, TTL.stats, loader, (players) => players.length > 0)
-    : getCache(deps).getOrLoad(key, TTL.stats, loader);
+    : getCache(deps).getOrLoad(key, TTL.stats, loader));
+  return { ...state, stale: state.stale || state.value.some((player) => player.statisticsStale) };
 }
 
 export async function loadTeamStats(deps: ServiceDeps, forceRefresh = false) {
@@ -1451,11 +1370,37 @@ export async function loadRecentGames(deps: ServiceDeps, days = 45) {
     return [];
   }
 
-  try {
-    const response = (await deps.client.getGamesSchedule(getIsoDateDaysAgo(days), getIsoDateDaysAgo(0))) as {
+  const to = getItalianDate();
+  const from = addCalendarDays(to, 1 - days);
+  const key = `espn-recent-games:v3:${days}`;
+  const cacheStore = getCache(deps);
+  const previous = await cacheStore.getCached<GameSummary[]>(key, false);
+  if (previous && !previous.stale && getItalianDate(new Date(previous.updatedAt)) !== to) {
+    await cacheStore.set(key, previous.value, 0, previous.updatedAt);
+  }
+  const inRange = (game: GameSummary) => {
+    const date = getItalianDate(new Date(game.dateTimeUtc));
+    return date >= from && date <= to;
+  };
+  const loader = async () => {
+    const response = (await deps.client.getGamesSchedule(from, to)) as {
       data?: unknown[];
     };
-    return mapEspnScoreboardGames({ events: response.data ?? [] });
+    if (!Array.isArray(response.data)) throw new Error("Invalid ESPN recent-games response.");
+    return mapEspnScoreboardGames({ events: response.data }).filter(inRange);
+  };
+
+  try {
+    const cached = await cacheStore.getOrLoad(
+      key,
+      TTL.calendar,
+      loader,
+      true,
+      Array.isArray,
+      undefined,
+      false
+    );
+    return cached.value.filter(inRange);
   } catch (error) {
     console.warn("[games] ESPN recent-games fallback failed", error instanceof Error ? error.message : error);
     return [];

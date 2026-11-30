@@ -10,6 +10,7 @@ import {
   formatGameDateLabel,
   formatGameMinutes,
   formatGamePhase,
+  formatGameScore,
   formatGameStatusText,
   formatStatusLabel,
 } from "../../lib/format";
@@ -413,7 +414,7 @@ export function GameDetailPage() {
     queryFn: () => apiGet<GameDetail>(`/api/games/${gameId}`)
   });
 
-  if (query.error) {
+  if (query.error && !query.data) {
     return <ErrorState message={query.error.message} />;
   }
 
@@ -440,6 +441,7 @@ export function GameDetailPage() {
         title={`${data.game.awayTeam.name} VS ${data.game.homeTeam.name}`}
         description="Punteggio, stato, leader e tabellino completo della partita."
       />
+      {query.error ? <ErrorState message={query.error.message} /> : null}
       <DataStamp updatedAt={meta.updatedAt} stale={meta.stale} />
 
       {availabilityMessage ? (
@@ -476,9 +478,9 @@ export function GameDetailPage() {
             <div className="game-score-center">
               <span className="game-score-versus">VS</span>
               <strong className="game-score-value">
-                <span>{data.game.awayTeam.score ?? "--"}</span>
+                <span>{formatGameScore(data.game, "away")}</span>
                 <small>-</small>
-                <span>{data.game.homeTeam.score ?? "--"}</span>
+                <span>{formatGameScore(data.game, "home")}</span>
               </strong>
               <span className="game-score-status">{formatGameStatusText(data.game)}</span>
             </div>

@@ -1,15 +1,15 @@
 export interface PlayerAverageLine {
-  gamesPlayed: number;
-  minutes: number;
-  points: number;
-  rebounds: number;
-  assists: number;
-  steals: number;
-  blocks: number;
-  threesMade: number;
-  fgPct: number;
-  threePct: number;
-  ftPct: number;
+  gamesPlayed: number | null;
+  minutes: number | null;
+  points: number | null;
+  rebounds: number | null;
+  assists: number | null;
+  steals: number | null;
+  blocks: number | null;
+  threesMade: number | null;
+  fgPct: number | null;
+  threePct: number | null;
+  ftPct: number | null;
 }
 
 export interface TeamReference {
@@ -21,6 +21,7 @@ export interface TeamReference {
 
 export interface PlayerSummary {
   playerId: number;
+  statisticsStale?: boolean;
   firstName: string;
   lastName: string;
   fullName: string;

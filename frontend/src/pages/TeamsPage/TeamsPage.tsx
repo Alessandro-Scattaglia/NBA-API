@@ -44,7 +44,7 @@ export function TeamsPage() {
     queryFn: () => apiGet<TeamsResponse>("/api/teams")
   });
 
-  if (query.error) {
+  if (query.error && !query.data) {
     return <ErrorState message={query.error.message} />;
   }
 
@@ -62,6 +62,7 @@ export function TeamsPage() {
         title="Squadre"
         description="Tutte le franchigie Est e Ovest con record, posizione e accesso rapido al dettaglio squadra."
       />
+      {query.error ? <ErrorState message={query.error.message} /> : null}
       <DataStamp updatedAt={query.data.meta.updatedAt} stale={query.data.meta.stale} />
       <div className="grid-2">
         <TeamGroup title="Conference Est" teams={query.data.data.east} />

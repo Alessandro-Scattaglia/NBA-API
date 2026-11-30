@@ -15,6 +15,7 @@ export interface NbaApiClient {
   getPlayerGameLogs(playerId: number, seasonType?: string): Promise<unknown>;
   getTeamInfoCommon(teamId: number): Promise<unknown>;
   getCommonTeamRoster(teamId: number): Promise<unknown>;
+  getNbaContentRoster?(teamId: number): Promise<unknown>;
   getLeagueDashTeamStats(measureType?: "Base" | "Advanced"): Promise<unknown>;
   getTeamGameLog(teamId: number, seasonType?: string): Promise<unknown>;
   getLeagueStandings(): Promise<unknown>;
@@ -389,7 +390,25 @@ export function createNbaApiClient(fetchImpl: FetchImpl = fetch, runtimeEnv = cr
       return { data: games, provider: "ESPN" };
     },
 
-    getPlayerIndex() {
+    async getPlayerIndex() {
+      try {
+        const index = await requestJson(
+          fetchImpl,
+          buildUrl(runtimeEnv.cdnBaseUrl, "static/json/staticData/playerIndex.json"),
+          DEFAULT_HEADERS,
+          runtimeEnv
+        );
+        const parameters = typeof index === "object" && index !== null && "parameters" in index
+          ? index.parameters
+          : null;
+        if (typeof parameters !== "object" || parameters === null ||
+          !("Season" in parameters) || parameters.Season !== runtimeEnv.nbaSeason) {
+          throw new Error("NBA CDN player index does not match the requested season.");
+        }
+        return index;
+      } catch (error) {
+        console.warn("[nba-client] NBA CDN player index unavailable", error instanceof Error ? error.message : error);
+      }
       const url = buildUrl(runtimeEnv.statsBaseUrl, "playerindex", buildPlayerIndexParams(runtimeEnv.nbaSeason));
       return requestJson(fetchImpl, url, STATS_HEADERS, runtimeEnv);
     },
@@ -429,6 +448,14 @@ export function createNbaApiClient(fetchImpl: FetchImpl = fetch, runtimeEnv = cr
         TeamID: teamId
       });
       return requestJson(fetchImpl, url, STATS_HEADERS, runtimeEnv);
+    },
+
+    getNbaContentRoster(teamId: number) {
+      const url = buildUrl(
+        "https://content-api-prod.nba.com/public/1/leagues/nba/",
+        `teams/${teamId}/roster`
+      );
+      return requestJson(fetchImpl, url, DEFAULT_HEADERS, runtimeEnv, runtimeEnv.requestTimeoutMs, "NBA Content");
     },
 
     getCommonTeamRoster(teamId: number) {

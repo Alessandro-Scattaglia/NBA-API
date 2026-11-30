@@ -1,4 +1,4 @@
-export type ProviderName = "ESPN" | "NBA CDN" | "NBA Stats" | "cache";
+export type ProviderName = "ESPN" | "NBA CDN" | "NBA Stats" | "NBA Content" | "cache";
 
 export interface ProviderHealth {
   status: "healthy" | "degraded" | "down" | "unknown";

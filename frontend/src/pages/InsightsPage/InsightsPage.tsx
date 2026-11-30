@@ -4,7 +4,7 @@ import { NbaImage } from "../../components/common/NbaImage";
 import { SurfaceCard } from "../../components/cards/SurfaceCard";
 import { DataStamp, EmptyState, ErrorState, LoadingState, PageHeader, Badge } from "../../components/common/States";
 import { apiGet } from "../../lib/api";
-import { formatDate, formatGameDateLabel, formatNumber } from "../../lib/format";
+import { formatDate, formatGameDateLabel, formatGameScore, formatNumber } from "../../lib/format";
 import type { InsightGame, InsightPlayer, InsightTeam, InsightsResponse } from "../../lib/types";
 import "./InsightsPage.css";
 
@@ -99,7 +99,7 @@ function PlayerRanking({ items }: { items: InsightPlayer[] }) {
               <NbaImage src={item.player.headshot} alt="" className="insight-ranking-headshot" />
               <div className="insight-ranking-copy">
                 <strong>{item.player.fullName}</strong>
-                <span>{item.player.team?.code ?? "Svincolato"} · {item.player.averages?.assists.toFixed(1)} assist</span>
+                <span>{item.player.team?.code ?? "Svincolato"} · {formatNumber(item.player.averages?.assists)} assist</span>
               </div>
               <strong className="insight-ranking-value">{formatNumber(item.metric)}</strong>
             </Link>
@@ -126,7 +126,7 @@ function InterestingGame({ item }: { item: InsightGame }) {
           <NbaImage src={item.game.awayTeam.logo} alt="" className="insight-game-logo" />
           <strong>{item.game.awayTeam.code}</strong>
         </div>
-        <span>{item.game.awayTeam.score ?? "--"} - {item.game.homeTeam.score ?? "--"}</span>
+        <span>{formatGameScore(item.game, "away")} - {formatGameScore(item.game, "home")}</span>
         <div className="insight-game-team">
           <strong>{item.game.homeTeam.code}</strong>
           <NbaImage src={item.game.homeTeam.logo} alt="" className="insight-game-logo" />
@@ -143,7 +143,7 @@ export function InsightsPage() {
     queryFn: () => apiGet<InsightsResponse>("/api/insights")
   });
 
-  if (query.error) {
+  if (query.error && !query.data) {
     return <ErrorState message={query.error.message} />;
   }
 
@@ -163,6 +163,7 @@ export function InsightsPage() {
         title="Analisi"
         description="Una lettura rapida della stagione: forma, attacco, difesa, giocatori in evidenza e partite da seguire."
       />
+      {query.error ? <ErrorState message={query.error.message} /> : null}
       <DataStamp updatedAt={meta.updatedAt} stale={meta.stale} />
 
       <div className="insights-grid">

@@ -1,1 +1,22 @@
-/* PlayersPage relies on shared UI styles from /styles/ui.css. */
+.players-pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.players-pagination button {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.players-pagination button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

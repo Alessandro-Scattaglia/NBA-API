@@ -43,7 +43,7 @@ function buildInsightTeam(
 }
 
 function buildInsightPlayer(player: PlayerSummary) {
-  return player.averages
+  return player.averages && player.averages.points !== null
     ? {
         player,
         metric: player.averages.points,
@@ -73,7 +73,7 @@ export function rankInsightsTeams(
       return {
         team,
         value,
-        label: points > 0 ? "punti segnati per partita" : rating > 0 ? "offensive rating" : "punti segnati nelle ultime 45 giornate"
+        label: points > 0 ? "punti segnati per partita" : rating > 0 ? "offensive rating" : "punti segnati per partita negli ultimi 7 giorni"
       };
     })
     .filter((item) => item.value > 0)
@@ -88,7 +88,7 @@ export function rankInsightsTeams(
       return {
         team,
         value,
-        label: rating > 0 ? "defensive rating" : points > 0 ? "punti subiti per partita" : "punti subiti nelle ultime 45 giornate"
+        label: rating > 0 ? "defensive rating" : points > 0 ? "punti subiti per partita" : "punti subiti per partita negli ultimi 7 giorni"
       };
     })
     .filter((item) => item.value > 0)
@@ -167,7 +167,7 @@ export function createInsightsService(deps: ServiceDeps) {
         loadTeamStats(deps),
         loadPlayerCatalog(deps),
         loadCalendarRange(deps, from, to),
-        loadRecentGames(deps)
+        loadRecentGames(deps, 7)
       ]);
 
       const fulfilledCount = [standingsResult, teamStatsResult, playersResult, calendarResult, recentGamesResult].filter(
@@ -200,11 +200,11 @@ export function createInsightsService(deps: ServiceDeps) {
       const getAttackLabel = (team: TeamSummary) =>
         getTeamMetric(team, teamStats, "pointsPerGame", 0) > 0
           ? "punti segnati per partita"
-          : getTeamMetric(team, teamStats, "offensiveRating", 0) > 0 ? "offensive rating" : "punti segnati nelle ultime 45 giornate";
+          : getTeamMetric(team, teamStats, "offensiveRating", 0) > 0 ? "offensive rating" : "punti segnati per partita negli ultimi 7 giorni";
       const getDefenseLabel = (team: TeamSummary) =>
         getTeamMetric(team, teamStats, "defensiveRating", 0) > 0
           ? "defensive rating"
-          : getTeamMetric(team, teamStats, "opponentPointsPerGame", 0) > 0 ? "punti subiti per partita" : "punti subiti nelle ultime 45 giornate";
+          : getTeamMetric(team, teamStats, "opponentPointsPerGame", 0) > 0 ? "punti subiti per partita" : "punti subiti per partita negli ultimi 7 giorni";
       const teamFormRanking = teams
         .slice()
         .sort((left, right) => {
@@ -228,7 +228,8 @@ export function createInsightsService(deps: ServiceDeps) {
       }));
       const rankedPlayers = players
         .filter((player): player is PlayerSummary & { averages: NonNullable<PlayerSummary["averages"]> } => Boolean(player.averages))
-        .sort((left, right) => right.averages.points - left.averages.points || right.averages.assists - left.averages.assists)
+        .sort((left, right) => (right.averages.points ?? -Infinity) - (left.averages.points ?? -Infinity) ||
+          (right.averages.assists ?? -Infinity) - (left.averages.assists ?? -Infinity))
         .slice(0, 5)
         .map(buildInsightPlayer)
         .filter((insight): insight is NonNullable<typeof insight> => Boolean(insight));

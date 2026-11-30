@@ -13,7 +13,7 @@ export function StandingsPage() {
     refetchInterval: 120_000
   });
 
-  if (query.error) {
+  if (query.error && !query.data) {
     return <ErrorState message={query.error.message} />;
   }
 
@@ -33,7 +33,8 @@ export function StandingsPage() {
         title="Classifica"
         description="Tabelle Est e Ovest con posizione, stato playoff/play-in, serie aperta e note sul formato della postseason."
       />
-      <DataStamp updatedAt={meta.updatedAt} stale={meta.stale} dataStatus={meta.dataStatus} />
+      {query.error ? <ErrorState message={query.error.message} /> : null}
+      <DataStamp updatedAt={meta.updatedAt} stale={meta.stale || Boolean(query.error)} dataStatus={meta.dataStatus} />
 
       <div className="conference-stack standings-conference-stack">
         <div className="conference-pane">

@@ -332,6 +332,15 @@ export function formatGameStatusText(game: Pick<GameSummary, "status" | "statusT
   return translateRawGameText(game.statusText) || "Finita";
 }
 
+export function formatGameScore(game: Pick<GameSummary, "status" | "homeTeam" | "awayTeam">, side: "home" | "away") {
+  if (game.status === "scheduled") {
+    return "--";
+  }
+
+  const score = side === "home" ? game.homeTeam.score : game.awayTeam.score;
+  return score === null || score === undefined ? "--" : String(score);
+}
+
 export function formatNumber(value: number | null | undefined, digits = 1) {
   if (value === null || value === undefined || Number.isNaN(value)) {
     return "--";

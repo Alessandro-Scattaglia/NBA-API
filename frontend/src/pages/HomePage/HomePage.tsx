@@ -8,7 +8,7 @@ import { SurfaceCard } from "../../components/cards/SurfaceCard";
 import { LeaderPanel } from "../../components/cards/LeaderPanel";
 import { GameList } from "../../components/tables/GameList";
 import { StandingsTable } from "../../components/tables/StandingsTable";
-import { formatConference, formatGameDateLabel, formatGameStatusText } from "../../lib/format";
+import { formatConference, formatGameDateLabel, formatGameScore, formatGameStatusText } from "../../lib/format";
 import type { StandingsResponse } from "../../lib/types";
 import "./HomePage.css";
 
@@ -78,7 +78,7 @@ export function HomePage() {
                 <strong>{data.featuredGame.awayTeam.name}</strong>
               </div>
               <strong>
-                {data.featuredGame.awayTeam.score ?? "--"} - {data.featuredGame.homeTeam.score ?? "--"}
+                {formatGameScore(data.featuredGame, "away")} - {formatGameScore(data.featuredGame, "home")}
               </strong>
               <div className="game-team game-team-right">
                 <strong>{data.featuredGame.homeTeam.name}</strong>

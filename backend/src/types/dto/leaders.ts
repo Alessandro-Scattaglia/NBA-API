@@ -8,7 +8,7 @@ export interface LeaderRow {
   headshot: string;
   team: TeamReference | null;
   value: number;
-  gamesPlayed: number;
+  gamesPlayed: number | null;
 }
 
 export interface LeaderCategory {

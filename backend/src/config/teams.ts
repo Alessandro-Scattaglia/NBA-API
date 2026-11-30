@@ -60,7 +60,8 @@ export function getTeamIdentityByCode(code: string) {
     NO: "NOP",
     NY: "NYK",
     SA: "SAS",
-    UTAH: "UTA"
+    UTAH: "UTA",
+    WSH: "WAS"
   }[code] ?? code;
 
   return TEAM_DIRECTORY.find((team) => team.code === normalizedCode) ?? null;

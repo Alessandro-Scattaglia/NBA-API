@@ -124,9 +124,9 @@ export class MemoryCache {
     return entry;
   }
 
-  async getCached<T>(key: string): Promise<CacheState<T> | null> {
+  async getCached<T>(key: string, readKv = true): Promise<CacheState<T> | null> {
     let entry = this.store.get(key) as CacheEntry<T> | undefined;
-    if (!entry) {
+    if (!entry && readKv) {
       try {
         entry = (await this.loadFromKv<T>(key)) ?? undefined;
       } catch (error) {
@@ -177,7 +177,7 @@ export class MemoryCache {
     const now = Date.now();
     let cached = this.store.get(key) as CacheEntry<T> | undefined;
 
-    if (!cached) {
+    if (!cached && persist) {
       try {
         cached = (await this.loadFromKv<T>(key)) ?? undefined;
       } catch (error) {

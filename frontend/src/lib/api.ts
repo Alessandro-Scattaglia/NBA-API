@@ -43,18 +43,16 @@ export async function apiGet<T>(path: string): Promise<ApiEnvelope<T>> {
   }
 
   if (!response.ok) {
-    const fallbackMessage = `Errore API ${response.status}`;
-
+    const fallbackMessage = response.status === 503
+      ? "Dati NBA temporaneamente non disponibili. Riprova piu' tardi."
+      : `Errore API ${response.status}`;
+    let payload: { error?: string } | null;
     try {
-      const payload = await readJsonSafely<{ error?: string }>(response);
-      throw new Error(payload?.error ?? fallbackMessage);
-    } catch (error) {
-      if (error instanceof Error) {
-        throw error;
-      }
-
+      payload = await readJsonSafely<{ error?: string }>(response);
+    } catch {
       throw new Error(fallbackMessage);
     }
+    throw new Error(typeof payload?.error === "string" && payload.error ? payload.error : fallbackMessage);
   }
 
   const payload = await readJsonSafely<ApiEnvelope<T>>(response);

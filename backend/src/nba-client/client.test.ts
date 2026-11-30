@@ -10,6 +10,49 @@ function response(payload: unknown, status = 200) {
   } as Response;
 }
 
+describe("official player index", () => {
+  it("requests official NBA public team rosters without an API key", async () => {
+    const urls: string[] = [];
+    const roster = { results: { roster: [{ id: 100, teamId: 1610612737 }] } };
+    const client = createNbaApiClient(async (input) => {
+      urls.push(String(input));
+      return response(roster);
+    });
+    expect(await client.getNbaContentRoster?.(1610612737)).toEqual(roster);
+    expect(urls).toEqual(["https://content-api-prod.nba.com/public/1/leagues/nba/teams/1610612737/roster"]);
+  });
+
+  it("uses the season-matched CDN without requesting NBA Stats", async () => {
+    const urls: string[] = [];
+    const index = { parameters: { Season: "2026-27" }, resultSets: [] };
+    const client = createNbaApiClient(async (input) => {
+      urls.push(String(input));
+      return response(index);
+    }, createRuntimeEnv({ NBA_SEASON: "2026-27", NBA_REQUEST_RETRIES: "0" }));
+
+    expect(await client.getPlayerIndex()).toEqual(index);
+    expect(urls).toEqual(["https://cdn.nba.com/static/json/staticData/playerIndex.json"]);
+  });
+
+  it.each([
+    { status: 503, payload: {}, reason: "unavailable CDN" },
+    { status: 200, payload: { parameters: { Season: "2025-26" } }, reason: "wrong CDN season" }
+  ])("falls back to NBA Stats for $reason", async ({ status, payload }) => {
+    const urls: string[] = [];
+    const official = { resultSets: [{ name: "PlayerIndex" }] };
+    const client = createNbaApiClient(async (input) => {
+      const url = String(input);
+      urls.push(url);
+      return url.includes("cdn.nba.com") ? response(payload, status) : response(official);
+    }, createRuntimeEnv({ NBA_SEASON: "2026-27", NBA_REQUEST_RETRIES: "0" }));
+
+    expect(await client.getPlayerIndex()).toEqual(official);
+    expect(urls).toHaveLength(2);
+    expect(new URL(urls[1]).hostname).toBe("stats.nba.com");
+    expect(new URL(urls[1]).searchParams.get("Season")).toBe("2026-27");
+  });
+});
+
 describe("ESPN calendar client", () => {
   it("loads an interval with ESPN pagination without an API key", async () => {
     const urls: string[] = [];

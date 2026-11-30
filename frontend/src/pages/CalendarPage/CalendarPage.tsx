@@ -5,7 +5,7 @@ import { Badge, DataStamp, EmptyState, ErrorState, LoadingState, PageHeader } fr
 import { SurfaceCard } from "../../components/cards/SurfaceCard";
 import { apiGet } from "../../lib/api";
 import { getBroadcastLinks } from "../../lib/broadcast";
-import { formatGamePhase, formatGameStatusText, formatStatusLabel, formatTime } from "../../lib/format";
+import { formatGamePhase, formatGameScore, formatGameStatusText, formatStatusLabel, formatTime } from "../../lib/format";
 import type { CalendarResponse, GameSummary, TeamsResponse } from "../../lib/types";
 import "./CalendarPage.css";
 
@@ -67,16 +67,6 @@ function formatCalendarHeading(date: string) {
   }).format(new Date(`${date}T12:00:00.000Z`));
 }
 
-function getDisplayScore(game: GameSummary, side: "home" | "away") {
-  const score = side === "home" ? game.homeTeam.score : game.awayTeam.score;
-
-  if (game.status === "scheduled") {
-    return "--";
-  }
-
-  return score ?? "--";
-}
-
 function CalendarDayList({ games }: { games: GameSummary[] }) {
   return (
     <div className="calendar-day-list">
@@ -95,13 +85,13 @@ function CalendarDayList({ games }: { games: GameSummary[] }) {
                 <NbaImage src={game.awayTeam.logo} alt="" className="mini-logo" />
                 <strong>{game.awayTeam.code}</strong>
               </div>
-              <span className="calendar-team-score">{getDisplayScore(game, "away")}</span>
+              <span className="calendar-team-score">{formatGameScore(game, "away")}</span>
             </div>
 
             <span className="calendar-game-separator">-</span>
 
             <div className="calendar-team-inline calendar-team-inline-home">
-              <span className="calendar-team-score">{getDisplayScore(game, "home")}</span>
+              <span className="calendar-team-score">{formatGameScore(game, "home")}</span>
               <div className="game-team">
                 <strong>{game.homeTeam.code}</strong>
                 <NbaImage src={game.homeTeam.logo} alt="" className="mini-logo" />
@@ -236,7 +226,7 @@ export function CalendarPage() {
             <select
               value={searchParams.get("teamId") ?? ""}
               onChange={(event) => updateParam("teamId", event.target.value)}
-              disabled={teamsQuery.isLoading || Boolean(teamsQuery.error)}
+              disabled={teamsQuery.isLoading || Boolean(teamsQuery.error && !teamsQuery.data)}
             >
               <option value="">Tutte le squadre</option>
               {teamOptions.map((team) => (
@@ -250,6 +240,7 @@ export function CalendarPage() {
       </SurfaceCard>
 
       {query.error ? <ErrorState message={query.error.message} /> : null}
+      {teamsQuery.error ? <ErrorState message={`Filtro squadre non disponibile: ${teamsQuery.error.message}`} /> : null}
 
       {query.isLoading ? <LoadingState label="Sto caricando il calendario..." /> : null}
 

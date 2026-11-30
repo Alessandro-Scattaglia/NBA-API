@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { MemoryCache } from "../../cache/memoryCache.js";
+import { createNbaApiClient } from "../../nba-client/client.js";
 import { TEAM_DIRECTORY } from "../../config/teams.js";
 import type { GameSummary } from "../../types/dto/index.js";
-import { buildScheduleFormByTeam, buildStandingsFromScheduleSnapshot } from "./datasets.js";
+import { buildScheduleFormByTeam, buildStandingsFromScheduleSnapshot, loadStandings } from "./datasets.js";
 
 function game(
   index: number,
@@ -33,16 +35,47 @@ function game(
 }
 
 function completeSchedule() {
-  return Array.from({ length: 15 }, (_, index) => {
+  const completed = Array.from({ length: 15 }, (_, index) => {
     const east = TEAM_DIRECTORY[index];
     const west = TEAM_DIRECTORY[index + 15];
     return game(index, east.teamId, west.teamId, 100 + index, 90, "final", "1-0", "0-1");
   });
+  const future = Array.from({ length: 81 }, (_, round) =>
+    Array.from({ length: 15 }, (_, index) =>
+      game(100 + round * 15 + index, TEAM_DIRECTORY[index].teamId, TEAM_DIRECTORY[index + 15].teamId,
+        null, null, "scheduled", "", "")
+    )
+  ).flat();
+  return [...completed, ...future];
 }
 
 describe("standings schedule fallback", () => {
   it("rejects an empty snapshot instead of manufacturing 0-0 standings", () => {
     expect(buildStandingsFromScheduleSnapshot([])).toBeNull();
+  });
+
+  it("rejects partial team coverage and ignores postseason results", () => {
+    expect(buildStandingsFromScheduleSnapshot(completeSchedule().slice(0, 10))).toBeNull();
+    expect(buildStandingsFromScheduleSnapshot(completeSchedule().slice(0, 15))).toBeNull();
+    expect(buildStandingsFromScheduleSnapshot(completeSchedule().map((match) => ({
+      ...match, phase: "playoffs"
+    })))).toBeNull();
+  });
+
+  it("preserves complete official standings when optional form enrichment fails", async () => {
+    const client = createNbaApiClient();
+    vi.spyOn(client, "getLeagueStandings").mockResolvedValue({
+      resultSets: [{ headers: ["TEAM_ID", "WINS", "LOSSES", "PlayoffRank"], rowSet:
+        TEAM_DIRECTORY.map((team, index) => [team.teamId, 10, 5, index % 15 + 1]) }]
+    });
+    vi.spyOn(client, "getPlayoffPicture").mockRejectedValue(new Error("unavailable"));
+    vi.spyOn(client, "getScheduleSnapshot").mockRejectedValue(new Error("unavailable"));
+    const games = vi.spyOn(client, "getGamesSchedule");
+    const state = await loadStandings({ client, cache: new MemoryCache() });
+    expect(state.value).toHaveLength(30);
+    expect(state.value.every((row) => row.wins === 10 && row.losses === 5)).toBe(true);
+    expect(client.getScheduleSnapshot).toHaveBeenCalledTimes(1);
+    expect(games).not.toHaveBeenCalled();
   });
 
   it("calculates records and ignores postponed games as played", () => {
@@ -54,7 +87,7 @@ describe("standings schedule fallback", () => {
     const team = rows.find((row) => row.teamId === TEAM_DIRECTORY[0].teamId)!;
 
     expect(team.gamesPlayed).toBe(1);
-    expect(team.remainingGames).toBe(1);
+    expect(team.remainingGames).toBe(82);
     expect(team.homeRecord).toBe("1-0");
     expect(team.awayRecord).toBe("0-0");
     expect(team.lastTen).toBe("1-0");

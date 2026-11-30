@@ -3,10 +3,28 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { HomePage } from "../pages/HomePage";
-import type { ApiEnvelope, HomeResponse, StandingsResponse } from "../lib/types";
+import type { ApiEnvelope, GameSummary, HomeResponse, StandingsResponse } from "../lib/types";
 import { apiGet } from "../lib/api";
 
 vi.mock("../lib/api", () => ({ apiGet: vi.fn() }));
+
+function game(gameId: string, status: GameSummary["status"], score: number): GameSummary {
+  return {
+    gameId,
+    gameCode: null,
+    dateTimeUtc: "2026-11-30T20:00:00Z",
+    dateLabel: "",
+    status,
+    statusText: status,
+    phase: "regular-season",
+    arena: null,
+    nationalTv: [],
+    clock: null,
+    period: null,
+    homeTeam: { teamId: 1, name: "Home", code: "H", logo: "", score, record: null },
+    awayTeam: { teamId: 2, name: "Away", code: "A", logo: "", score, record: null }
+  };
+}
 
 describe("HomePage", () => {
   it("keeps the overview and standings without a manual refresh action", () => {
@@ -47,6 +65,40 @@ describe("HomePage", () => {
     expect(screen.queryByRole("heading", { name: "Partite di ieri" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /aggiorna dati/i })).not.toBeInTheDocument();
 
+    unmount();
+    queryClient.clear();
+  });
+
+  it("hides scheduled score placeholders without hiding real zero scores", () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { staleTime: Infinity, retry: false } }
+    });
+    const scheduledGame = game("scheduled-game", "scheduled", 0);
+    queryClient.setQueryData<ApiEnvelope<HomeResponse>>(["home"], {
+      data: {
+        season: "2026-27",
+        homeSpotlightMode: "standings",
+        todayGames: [game("final-game", "final", 0)],
+        upcomingGames: [scheduledGame],
+        featuredGame: scheduledGame,
+        conferenceLeaders: { east: null, west: null },
+        playerLeaders: []
+      },
+      meta: { updatedAt: "2026-11-30T09:00:00Z", stale: false, source: [] }
+    });
+    queryClient.setQueryData<ApiEnvelope<StandingsResponse>>(["standings"], {
+      data: { season: "2026-27", east: [], west: [], playInNotes: [] },
+      meta: { updatedAt: "2026-11-30T09:00:00Z", stale: false, source: [] }
+    });
+
+    const { unmount } = render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter><HomePage /></MemoryRouter>
+      </QueryClientProvider>
+    );
+
+    expect(screen.getAllByText("-- - --")).toHaveLength(2);
+    expect(screen.getByText("0 - 0")).toBeInTheDocument();
     unmount();
     queryClient.clear();
   });

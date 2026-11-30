@@ -2,6 +2,22 @@
 
 Questa guida indica cosa eseguire prima di fare push su `main`.
 
+## Stato verificato prima della pubblicazione
+
+Il 30 novembre 2026, sull'ultima revisione del codice applicativo, sono passati:
+
+- 85 test backend e 14 test frontend;
+- typecheck di entrambi i workspace;
+- build backend TypeScript e build frontend TypeScript/Vite;
+- `git diff --check`.
+
+Sono state verificate localmente anche la paginazione dei 527 giocatori e
+la leggibilita' del calendario da 320 a 1920 px. I conteggi dei giocatori sono
+uno snapshot delle fonti ufficiali, non un valore da imporre al codice.
+Queste verifiche non certificano la raggiungibilita' dei provider da Cloudflare:
+controllarla dopo il deploy, prima di pubblicare il frontend.
+Nessun deploy o push viene eseguito dai comandi di test, typecheck e build.
+
 ## Requisiti prima dei controlli
 
 ```bash
@@ -12,6 +28,29 @@ npm --version
 Usare Node.js **22.12 o successivo** e npm **10 o successivo**. Wrangler non si
 avvia con Node 20, anche se test e build possono riuscire. Aggiornare Node prima
 di eseguire `npm run dev` o il deploy del backend.
+
+In PowerShell, se l'esecuzione di `npm.ps1` e' bloccata dalla policy, usare
+`npm.cmd` e `npx.cmd` al posto di `npm` e `npx`, senza modificare la policy.
+Se Wrangler non e' autenticato, eseguire prima:
+
+```bash
+npx wrangler login
+```
+
+Per aprire il link nel browser in cui e' gia' attivo l'account, senza avviare
+quello predefinito:
+
+```bash
+npx wrangler login --browser=false
+```
+
+Copiare l'URL OAuth stampato da Wrangler nel browser desiderato e completare
+l'autorizzazione. Se `node` o `npm` non sono riconosciuti, rendere disponibile
+Node.js 22.12+ nel PATH e riaprire il terminale prima di continuare.
+
+Il Worker esistente ha gia' i binding KV in `backend/wrangler.toml`: un normale
+aggiornamento non richiede nuovi namespace, cancellazioni della cache o modifiche
+agli ID. Non aggiungere credenziali o token al repository.
 
 ## Regola principale
 
@@ -109,6 +148,29 @@ curl https://<worker-pubblico>/api/players
 curl https://<worker-pubblico>/api/insights
 ```
 
+`/api/health` conferma che il Worker risponde, non che tutti i provider funzionino.
+Per `/api/players`, controllare `data.total`, `data.pageSize`, `data.items` e
+`meta.stale`: la prima pagina contiene al massimo 50 giocatori, non tutto il
+catalogo. L'ultima verifica locale ha restituito 527 giocatori; eventuali
+differenze vanno confrontate con i roster ufficiali aggiornati.
+
+La nuova chiave `players-catalog:v3-official-rosters:<stagione>` non riutilizza
+i vecchi cataloghi basati soltanto sulle statistiche. Il primo caricamento puo'
+quindi essere a cache fredda. Se i provider non sono accessibili dal Worker,
+un 503 esplicito non va considerato un deploy verificato: leggere i log e
+risolvere la causa prima del push frontend. Non ripristinare il vecchio elenco
+parziale e non impostare a zero le statistiche mancanti.
+
+Il catalogo usa ora l'indice ufficiale sul CDN NBA come prima fonte, con controllo
+della stagione, poi NBA Stats e i roster ufficiali NBA Content, con
+`commonteamroster` come ulteriore fallback. Nella verifica del 30 novembre 2026,
+Stats andava in timeout e il CDN restituiva 403 dal Worker; NBA Content ha
+permesso di verificare tutte le 11 pagine pubbliche e le 527 appartenenze corrette.
+Le statistiche Stats restano opzionali: si usano anche le metriche stagionali
+pubblicate dall'indice e dai roster, senza inventare presenze o valori assenti.
+La presenza di un 200 sui dati non garantisce che ogni provider sia sano:
+classifiche e altri dataset possono continuare a essere serviti stale.
+
 Poi fare commit e push:
 
 ```bash
@@ -136,9 +198,11 @@ Usare questo ordine:
    npm run typecheck
    npm run test
    npm run build
-   npm run lint
    git diff --check
    ```
+
+   `npm run lint` e' disponibile, ma attualmente stampa soltanto che i linter
+   non sono configurati: non costituisce una verifica aggiuntiva del codice.
 
 3. Avviare il test locale completo:
 
@@ -165,12 +229,19 @@ Usare questo ordine:
 7. Fare commit e push su `main`:
 
    ```bash
+   git fetch origin
+   git branch --show-current
    git diff --check
    git status
    git add <file-modificati>
    git commit -m "Descrizione della modifica"
    git push origin main
    ```
+
+   Verificare che il branch sia `main` e non sia indietro o divergente rispetto
+   a `origin/main`. In caso contrario integrare le modifiche remote prima del
+   push, senza usare force push. Includere anche i nuovi file di codice, test
+   e documentazione; controllare `git diff --cached --stat` prima del commit.
 
 8. Attendere il completamento della GitHub Action. Poi verificare il sito
    pubblico su home, classifica, giocatori, dettaglio giocatore e refresh diretto
@@ -194,10 +265,11 @@ Prima del push:
 - [ ] `npm run typecheck`
 - [ ] `npm run test`
 - [ ] `npm run build`
-- [ ] `npm run lint` (attualmente i workspace non configurano un linter)
 - [ ] verifica locale delle pagine interessate
 - [ ] `git diff --check`
 - [ ] nessun file temporaneo o segreto nel diff
+- [ ] nuovi file e documentazione inclusi nello staging
+- [ ] branch `main` allineato al remoto, senza force push
 
 Se cambia il backend:
 
@@ -213,3 +285,10 @@ Dopo il push:
 - [ ] refresh diretto di `/NBA-API/players`
 - [ ] verifica della pagina Analisi e dell'endpoint `/api/insights`
 - [ ] verifica di una pagina dettaglio
+- [ ] Players: totale, navigazione fino all'ultima pagina e statistiche mancanti
+  mostrate come assenti, non come zeri
+- [ ] calendario: orari, risultati ed etichette leggibili su mobile e desktop;
+  partite programmate senza punteggi fittizi
+
+Per contratti HTTP, errori 503, cache stale e fonti dei roster consultare
+[API](./docs/api.md) e [Fonti dati](./docs/data-sources.md).

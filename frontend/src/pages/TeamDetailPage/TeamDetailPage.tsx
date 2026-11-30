@@ -21,7 +21,7 @@ export function TeamDetailPage() {
     return <LoadingState label="Sto caricando il dettaglio della squadra..." />;
   }
 
-  if (query.error) {
+  if (query.error && !query.data) {
     return <ErrorState message={query.error.message} />;
   }
 
@@ -42,6 +42,7 @@ export function TeamDetailPage() {
         description="Profilo squadra con rendimento stagionale, rosa, statistiche aggregate e ultime partite."
         showBackButton
       />
+      {query.error ? <ErrorState message={query.error.message} /> : null}
 
       <SurfaceCard>
         <div className="team-detail-hero">

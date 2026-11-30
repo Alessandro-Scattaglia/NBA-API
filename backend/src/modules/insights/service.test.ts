@@ -60,8 +60,8 @@ describe("insights team rankings", () => {
     ]));
 
     expect(ranked.attack[0]?.metric).toBe(110);
-    expect(ranked.attack[0]?.metricLabel).toContain("ultime 45");
+    expect(ranked.attack[0]?.metricLabel).toContain("per partita negli ultimi 7 giorni");
     expect(ranked.defense[0]?.metric).toBe(100);
-    expect(ranked.defense[0]?.metricLabel).toContain("ultime 45");
+    expect(ranked.defense[0]?.metricLabel).toContain("per partita negli ultimi 7 giorni");
   });
 });
