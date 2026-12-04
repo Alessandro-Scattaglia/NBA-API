@@ -1009,7 +1009,7 @@ export async function loadPlayerCatalog(deps: ServiceDeps, forceRefresh = false)
 }
 
 export async function loadTeamStats(deps: ServiceDeps, forceRefresh = false) {
-  const key = "team-stats-dataset:v2";
+  const key = `team-stats-dataset:v3:${getCurrentSeason()}`;
   const loader = async () => {
     const [baseResult, advancedResult] = await Promise.allSettled([
       deps.client.getLeagueDashTeamStats("Base"),
@@ -1049,8 +1049,8 @@ export async function loadTeamStats(deps: ServiceDeps, forceRefresh = false) {
     );
   };
   return forceRefresh
-    ? getCache(deps).refresh(key, TTL.stats, loader, (stats) => stats.size > 0)
-    : getCache(deps).getOrLoad(key, TTL.stats, loader);
+    ? getCache(deps).refresh(key, TTL.stats, loader, (stats) => stats instanceof Map && stats.size > 0)
+    : getCache(deps).getOrLoad(key, TTL.stats, loader, true, (stats) => stats instanceof Map && stats.size > 0);
 }
 
 function mapLiveGame(game: Record<string, unknown>): GameSummary {

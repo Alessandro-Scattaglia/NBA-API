@@ -79,6 +79,56 @@ describe("MemoryCache with KV", () => {
     expect(retentionTtl).toBe(123);
   });
 
+  it("preserves Map values across KV cache instances", async () => {
+    const values = new Map<string, string>();
+    const kv = {
+      async get<T>(key: string) {
+        return values.has(key) ? JSON.parse(values.get(key) as string) as T : null;
+      },
+      async put(key: string, value: string) {
+        values.set(key, value);
+      }
+    };
+    const expected = new Map([[1610612755, { pointsPerGame: 118.4 }]]);
+
+    await new MemoryCache(kv, true).getOrLoad("team-stats", 60_000, async () => expected);
+    const state = await new MemoryCache(kv).getOrLoad<Map<number, { pointsPerGame: number }>>(
+      "team-stats",
+      60_000,
+      async () => {
+        throw new Error("network must not be used");
+      }
+    );
+
+    expect(state.value).toBeInstanceOf(Map);
+    expect(state.value.get(1610612755)?.pointsPerGame).toBe(118.4);
+  });
+
+  it("reloads a legacy invalid object instead of returning it as a Map", async () => {
+    const kv = {
+      async get<T>() {
+        return {
+          value: {},
+          updatedAt: new Date().toISOString(),
+          freshUntil: Date.now() + 60_000
+        } as T;
+      },
+      async put() {}
+    };
+    const loader = vi.fn(async () => new Map([[1610612755, { pointsPerGame: 118.4 }]]));
+
+    const state = await new MemoryCache(kv).getOrLoad(
+      "team-stats",
+      60_000,
+      loader,
+      true,
+      (stats) => stats instanceof Map && stats.size > 0
+    );
+
+    expect(loader).toHaveBeenCalledOnce();
+    expect(state.value).toBeInstanceOf(Map);
+  });
+
   it("uses a retention TTL independent from the freshness TTL", async () => {
     let options: { expirationTtl?: number } | undefined;
     const kv = {

@@ -9,6 +9,7 @@ export interface CacheState<T> {
 function isUsableValue(value: unknown): boolean {
   if (value === null || value === undefined) return false;
   if (Array.isArray(value)) return value.length > 0;
+  if (value instanceof Map) return value.size > 0;
   if (typeof value === "object") return Object.keys(value).length > 0;
   return true;
 }
@@ -18,6 +19,43 @@ interface CacheEntry<T> {
   freshUntil?: number;
   expiresAt?: number;
   updatedAt: string;
+}
+
+const SERIALIZED_MAP_TYPE = "__nba_cache_map__";
+
+function serializeMaps(_key: string, value: unknown) {
+  if (value instanceof Map) {
+    return {
+      [SERIALIZED_MAP_TYPE]: Array.from(value.entries())
+    };
+  }
+
+  return value;
+}
+
+function reviveMaps(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(reviveMaps);
+  }
+
+  if (!value || typeof value !== "object") {
+    return value;
+  }
+
+  const record = value as Record<string, unknown>;
+  const serializedMap = record[SERIALIZED_MAP_TYPE];
+  if (Array.isArray(serializedMap)) {
+    return new Map(serializedMap.map((entry) => {
+      if (!Array.isArray(entry) || entry.length !== 2) {
+        throw new Error("Invalid serialized Map cache entry.");
+      }
+      return [reviveMaps(entry[0]), reviveMaps(entry[1])] as const;
+    }));
+  }
+
+  return Object.fromEntries(
+    Object.entries(record).map(([key, entry]) => [key, reviveMaps(entry)])
+  );
 }
 
 const DEFAULT_RETENTION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -40,13 +78,21 @@ export class MemoryCache {
     return JSON.stringify(normalize(value));
   }
 
+  private isValidValue<T>(value: T, validate: (value: T) => boolean) {
+    try {
+      return validate(value);
+    } catch {
+      return false;
+    }
+  }
+
   private async shouldPersist(key: string, value: unknown) {
     if (!this.kv || !this.allowKvPut) return false;
     const signature = this.signature(value);
     const memorySignature = this.signatures.get(key);
     if (memorySignature === signature) return false;
     try {
-      const previous = await this.kv?.get<CacheEntry<unknown>>(key, "json");
+      const previous = reviveMaps(await this.kv?.get<CacheEntry<unknown>>(key, "json")) as CacheEntry<unknown> | null;
       if (previous && this.signature(previous.value) === signature) {
         this.signatures.set(key, signature);
         return false;
@@ -76,7 +122,7 @@ export class MemoryCache {
     this.store.set(key, entry);
     if (persist && await this.shouldPersist(key, value)) {
       try {
-        await this.kv!.put(key, JSON.stringify(entry), { expirationTtl: Math.max(1, Math.ceil(retentionTtlMs / 1000)) });
+        await this.kv!.put(key, JSON.stringify(entry, serializeMaps), { expirationTtl: Math.max(1, Math.ceil(retentionTtlMs / 1000)) });
         this.signatures.set(key, this.signature(value));
       } catch (error) {
         console.warn(`[cache] KV write failed for ${key}`, error instanceof Error ? error.message : error);
@@ -105,7 +151,7 @@ export class MemoryCache {
     this.store.set(key, entry);
     if (persist && await this.shouldPersist(key, value)) {
       try {
-        await this.kv!.put(key, JSON.stringify(entry), {
+        await this.kv!.put(key, JSON.stringify(entry, serializeMaps), {
           expirationTtl: Math.max(1, Math.ceil(retentionTtlMs / 1000))
         });
         this.signatures.set(key, this.signature(value));
@@ -118,7 +164,7 @@ export class MemoryCache {
 
   private async loadFromKv<T>(key: string) {
     if (!this.kv) return null;
-    const entry = await this.kv.get<CacheEntry<T>>(key, "json");
+    const entry = reviveMaps(await this.kv.get<CacheEntry<T>>(key, "json")) as CacheEntry<T> | null;
     if (!entry || !entry.updatedAt || entry.value === undefined) return null;
     this.store.set(key, entry);
     return entry;
@@ -185,6 +231,11 @@ export class MemoryCache {
         cached = undefined;
       }
 
+    }
+
+    if (cached && !this.isValidValue(cached.value, validate)) {
+      this.store.delete(key);
+      cached = undefined;
     }
 
     const freshUntil = cached?.freshUntil ?? cached?.expiresAt ?? 0;
