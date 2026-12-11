@@ -341,6 +341,19 @@ export function formatGameScore(game: Pick<GameSummary, "status" | "homeTeam" | 
   return score === null || score === undefined ? "--" : String(score);
 }
 
+export function isWinningGameScore(
+  game: Pick<GameSummary, "status" | "homeTeam" | "awayTeam">,
+  side: "home" | "away"
+) {
+  if (game.status !== "final") {
+    return false;
+  }
+
+  const score = side === "home" ? game.homeTeam.score : game.awayTeam.score;
+  const opposingScore = side === "home" ? game.awayTeam.score : game.homeTeam.score;
+  return score !== null && opposingScore !== null && score > opposingScore;
+}
+
 export function formatNumber(value: number | null | undefined, digits = 1) {
   if (value === null || value === undefined || Number.isNaN(value)) {
     return "--";

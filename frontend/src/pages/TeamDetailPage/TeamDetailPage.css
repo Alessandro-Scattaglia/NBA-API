@@ -34,6 +34,45 @@
   align-items: start;
 }
 
+.team-recent-games .game-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 12px;
+}
+
+.team-recent-games .game-card-head {
+  gap: 8px;
+  font-size: 0.82rem;
+}
+
+.team-recent-games .game-matchup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.team-recent-games .game-team {
+  gap: 6px;
+  font-size: 0.86rem;
+  white-space: nowrap;
+}
+
+.team-recent-games .mini-logo {
+  width: 22px;
+  height: 22px;
+}
+
+.team-recent-games .game-card-score {
+  font-size: 0.9rem;
+}
+
+.team-recent-games .game-card-meta {
+  padding-top: 7px;
+  font-size: 0.76rem;
+}
+
 .team-roster-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -96,5 +135,30 @@
   .team-detail-hero {
     align-items: flex-start;
     flex-direction: column;
+  }
+}
+
+@media (max-width: 420px) {
+  .team-recent-games .game-card {
+    gap: 7px;
+    padding: 10px;
+  }
+
+  .team-recent-games .game-matchup {
+    gap: 5px;
+  }
+
+  .team-recent-games .game-team {
+    gap: 4px;
+    font-size: 0.78rem;
+  }
+
+  .team-recent-games .mini-logo {
+    width: 20px;
+    height: 20px;
+  }
+
+  .team-recent-games .game-card-score {
+    font-size: 0.82rem;
   }
 }

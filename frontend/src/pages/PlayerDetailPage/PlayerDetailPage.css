@@ -22,9 +22,108 @@
   font-weight: 700;
 }
 
+.player-recent-games {
+  display: grid;
+  gap: 10px;
+}
+
+.player-recent-game-card {
+  gap: 9px;
+  min-width: 0;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.player-recent-game-header {
+  gap: 10px;
+  color: var(--ink-soft);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.player-recent-game-matchup {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.player-recent-game-team {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.86rem;
+}
+
+.player-recent-game-logo {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  object-fit: contain;
+}
+
+.player-recent-game-at {
+  color: var(--ink-faint);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.player-recent-game-matchup-fallback {
+  min-width: 0;
+  font-size: 0.86rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.player-recent-game-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.player-recent-game-stat {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.player-recent-game-stat span {
+  color: var(--ink-faint);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.player-recent-game-stat strong {
+  color: var(--ink);
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.player-recent-game-points strong {
+  color: var(--accent);
+}
+
 @media (max-width: 720px) {
   .player-detail-hero {
     align-items: flex-start;
     flex-direction: column;
+  }
+}
+
+@media (max-width: 420px) {
+  .player-recent-game-card {
+    gap: 8px;
+  }
+
+  .player-recent-game-stats {
+    gap: 6px;
+  }
+
+  .player-recent-game-stat span {
+    font-size: 0.58rem;
   }
 }

@@ -141,6 +141,20 @@
   font-size: 0.83rem;
 }
 
+.standings-table-rich .standings-team-cell,
+.standings-table-no-status .standings-team-cell {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--surface);
+}
+
+.standings-table-rich thead .standings-team-cell,
+.standings-table-no-status thead .standings-team-cell {
+  z-index: 2;
+  background: var(--surface-tint);
+}
+
 .standings-team-code {
   display: none;
   font-size: 0.78rem;
@@ -245,11 +259,11 @@
 
 @media (max-width: 720px) {
   .standings-table-rich {
-    min-width: 740px;
+    min-width: 620px;
   }
 
   .standings-table-no-status {
-    min-width: 660px;
+    min-width: 560px;
   }
 
   .standings-table {

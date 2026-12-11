@@ -151,6 +151,7 @@
   display: flex;
   align-items: baseline;
   gap: 12px;
+  font-weight: 600;
   font-size: clamp(2rem, 5vw, 3.3rem);
   line-height: 0.95;
   letter-spacing: -0.05em;
@@ -178,6 +179,9 @@
 .game-leader-card {
   display: grid;
   grid-template-columns: auto auto 1fr;
+  grid-template-areas:
+    "rank head copy"
+    "rank head highlights";
   gap: 14px;
   align-items: center;
   padding: 14px 16px;
@@ -256,6 +260,7 @@
 }
 
 .game-leader-rank {
+  grid-area: rank;
   width: 2.15rem;
   height: 2.15rem;
   display: grid;
@@ -268,6 +273,7 @@
 }
 
 .game-leader-headshot {
+  grid-area: head;
   width: 52px;
   height: 52px;
   border-radius: 16px;
@@ -277,7 +283,9 @@
 }
 
 .game-leader-copy {
+  grid-area: copy;
   display: grid;
+  min-width: 0;
   gap: 7px;
   position: relative;
   z-index: 1;
@@ -285,53 +293,55 @@
 
 .game-leader-copy strong {
   font-size: 1rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
-.game-leader-meta-row {
+.game-leader-stats {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
   flex-wrap: wrap;
+  gap: 6px 12px;
 }
 
-.game-leader-performance-summary {
-  margin: 0;
-  font-size: 0.9rem;
-  font-weight: 800;
-  letter-spacing: 0.01em;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  flex-wrap: wrap;
-}
-
-.game-leader-performance-stat {
+.game-leader-stat {
   display: inline-flex;
-  align-items: center;
-  font-weight: 800;
+  min-width: 0;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
 }
 
-.game-leader-performance-stat-points {
+.game-leader-stat strong {
+  font-size: 0.86rem;
+  line-height: 1;
+}
+
+.game-leader-stat small {
+  color: var(--ink-soft);
+  font-size: 0.56rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1;
+}
+
+.game-leader-stat-points strong {
   color: var(--accent);
 }
 
-.game-leader-performance-stat-rebounds {
+.game-leader-stat-rebounds strong {
   color: var(--success);
-}
-
-.game-leader-performance-stat-assists {
-  color: var(--ink);
-}
-
-.game-leader-performance-dot {
-  color: var(--ink-faint);
 }
 
 .game-highlight-badge-row {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.game-leader-highlights {
+  grid-area: highlights;
+  align-self: start;
 }
 
 .game-highlight-badge {
@@ -456,6 +466,11 @@
   border-radius: 18px;
 }
 
+.game-table-wrap:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
 .game-table-wrap .detail-table {
   width: 100%;
   min-width: 540px;
@@ -534,6 +549,19 @@
   background: var(--surface-strong);
 }
 
+.game-starter-badge {
+  flex: 0 0 auto;
+  padding: 2px 6px;
+  border: 1px solid rgba(var(--accent-rgb), 0.3);
+  border-radius: 999px;
+  background: rgba(var(--accent-rgb), 0.1);
+  color: var(--accent);
+  font-size: 0.58rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 .game-table-wrap .detail-minutes-pill {
   min-width: 3.8rem;
   color: var(--ink-soft);
@@ -579,7 +607,7 @@
   }
 
   .game-hero-top {
-    align-items: flex-start;
+    align-items: center;
   }
 
   .game-hero-footer {
@@ -613,37 +641,69 @@
   }
 
   .game-leader-card {
-    grid-template-columns: auto 1fr;
+    grid-template-columns: auto 40px minmax(0, 1fr);
     grid-template-areas:
-      "rank copy"
-      "head copy";
-    gap: 8px 12px;
-    align-items: start;
+      "rank head copy"
+      "highlights highlights highlights";
+    gap: 8px;
+    align-items: center;
+    padding: 10px 12px;
   }
 
   .game-leader-rank {
-    grid-area: rank;
-    width: 1.95rem;
-    height: 1.95rem;
+    width: 1.7rem;
+    height: 1.7rem;
   }
 
   .game-leader-headshot {
-    grid-area: head;
-    width: 48px;
-    height: 48px;
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
   }
 
   .game-leader-copy {
-    grid-area: copy;
-    align-self: center;
+    gap: 4px;
   }
 
-  .game-leader-performance-summary {
-    font-size: 0.86rem;
+  .game-leader-copy strong {
+    font-size: 0.9rem;
+  }
+
+  .game-leader-stats {
+    gap: 4px 10px;
+  }
+
+  .game-leader-stat strong {
+    font-size: 0.78rem;
+  }
+
+  .game-leader-stat small {
+    font-size: 0.52rem;
   }
 
   .game-highlight-badge {
     white-space: normal;
+  }
+
+  .game-leader-highlights {
+    gap: 4px;
+  }
+
+  .game-highlight-badge-secondary {
+    gap: 4px;
+    padding: 4px 6px;
+    font-size: 0.58rem;
+  }
+
+  .game-highlight-badge-icon {
+    min-width: 1.2rem;
+    height: 1.2rem;
+    font-size: 0.54rem;
+  }
+
+  .game-leader-highlights .game-highlight-badge > span:last-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 
   .game-table-wrap .detail-player-copy strong {
@@ -659,49 +719,130 @@
 }
 
 @media (max-width: 520px) {
-  .game-team-panel {
+  .game-hero {
     gap: 12px;
-    padding: 14px;
   }
 
-  .game-team-panel-head,
-  .game-team-brand,
-  .game-team-brand-home {
-    flex-wrap: wrap;
+  .game-hero-meta {
+    gap: 6px;
+  }
+
+  .game-hero-chip {
+    padding: 5px 8px;
+    font-size: 0.68rem;
+  }
+
+  .game-hero-matchup {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 6px;
+    align-items: center;
+  }
+
+  .game-team-panel {
+    gap: 8px;
+    min-width: 0;
+    padding: 9px 7px;
+    border-radius: 14px;
   }
 
   .game-team-panel-head {
-    justify-content: flex-start;
+    justify-content: space-between;
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+
+  .game-team-side {
+    font-size: 0.58rem;
+    letter-spacing: 0.06em;
   }
 
   .game-team-record {
-    margin-left: auto;
+    font-size: 0.64rem;
   }
 
+  .game-team-brand,
+  .game-team-brand-home {
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+
+  .game-team-brand > div,
   .game-team-brand-home > div {
-    text-align: left;
+    text-align: center;
+  }
+
+  .game-team-brand .team-logo-large {
+    width: 34px;
+    height: 34px;
+  }
+
+  .game-team-brand strong {
+    display: none;
+  }
+
+  .game-team-code {
+    margin-bottom: 0;
+    font-size: 0.72rem;
   }
 
   .game-score-center {
+    order: 0;
+    width: auto;
     min-width: 0;
+    padding: 0;
+    gap: 4px;
+  }
+
+  .game-score-versus {
+    display: none;
   }
 
   .game-score-value {
-    font-size: clamp(1.62rem, 8vw, 1.95rem);
+    gap: 4px;
+    font-size: clamp(1.35rem, 6.6vw, 1.7rem);
   }
 
   .game-leader-card {
-    grid-template-columns: auto 1fr;
-    padding: 12px 14px;
+    grid-template-columns: auto 36px minmax(0, 1fr);
+    padding: 9px 10px;
   }
 
   .game-leader-headshot {
-    width: 44px;
-    height: 44px;
+    width: 34px;
+    height: 34px;
   }
 
-  .game-leader-meta-row {
-    gap: 8px;
+  .game-table-wrap {
+    scrollbar-color: var(--ink-faint) transparent;
+    scrollbar-width: thin;
+  }
+
+  .game-table-wrap::-webkit-scrollbar {
+    height: 6px;
+  }
+
+  .game-table-wrap::-webkit-scrollbar-thumb {
+    border-radius: 999px;
+    background: var(--ink-faint);
+  }
+
+  .game-table-wrap .detail-table thead th:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+  }
+
+  .game-table-wrap .detail-table tbody td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--surface);
+  }
+
+  .game-table-wrap .detail-table tbody tr:nth-child(even) td:first-child {
+    background: var(--surface-tint);
   }
 
   .game-highlight-badge,
@@ -715,82 +856,93 @@
     height: 1.35rem;
   }
 
-  .game-table-wrap {
-    overflow: visible;
-    border: 0;
-    border-radius: 0;
+  .game-leader-highlights .game-highlight-badge-secondary {
+    gap: 4px;
+    padding: 4px 6px;
+    font-size: 0.58rem;
+  }
+
+  .game-leader-highlights .game-highlight-badge-icon {
+    min-width: 1.2rem;
+    height: 1.2rem;
+    font-size: 0.54rem;
   }
 
   .game-table-wrap .detail-table {
     width: 100%;
-    min-width: 0;
-    font-size: 0.8rem;
+    min-width: 576px;
+    table-layout: fixed;
+    font-size: 0.72rem;
   }
 
-  .game-table-wrap .detail-table thead {
-    display: none;
+  .game-table-wrap .detail-table th,
+  .game-table-wrap .detail-table td {
+    padding: 7px 3px;
   }
 
-  .game-table-wrap .detail-table tbody {
-    display: grid;
-    gap: 8px;
+  .game-table-wrap .detail-table th {
+    font-size: 0.58rem;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
   }
 
-  .game-table-wrap .detail-table tbody tr {
-    display: grid;
-    gap: 8px;
-    padding: 10px;
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    background: var(--surface-strong);
-    box-shadow: var(--shadow-xs);
+  .game-table-wrap .detail-table th:first-child,
+  .game-table-wrap .detail-table td:first-child {
+    width: 160px;
+    text-align: left;
   }
 
-  .game-table-wrap .detail-table tbody td {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    width: 100% !important;
-    padding: 0;
-    border: 0;
-    text-align: right;
-    background: transparent !important;
+  .game-table-wrap .detail-table th:not(:first-child),
+  .game-table-wrap .detail-table td:not(:first-child) {
+    width: 52px;
+    text-align: center;
   }
 
   .game-table-wrap .detail-table tbody td::before {
-    content: attr(data-label);
-    color: var(--ink-soft);
-    font-size: 0.64rem;
-    font-weight: 700;
-    letter-spacing: 0.07em;
-    text-transform: uppercase;
-  }
-
-  .game-table-wrap .detail-table tbody td:first-child {
-    display: block;
-    text-align: left;
-    padding-bottom: 6px;
-    border-bottom: 1px dashed var(--line);
-  }
-
-  .game-table-wrap .detail-table tbody td:first-child::before {
     content: none;
   }
 
   .game-table-wrap .detail-player-copy strong {
-    font-size: 0.88rem;
+    font-size: 0.84rem;
+    line-height: 1.15;
   }
 
-  .game-table-wrap .detail-row-starter {
-    border-left: 3px solid rgba(var(--accent-rgb), 0.5);
+  .game-table-wrap .detail-player-headshot {
+    grid-area: photo;
+    width: 26px;
+    height: 26px;
+    flex: 0 0 26px;
+  }
+
+  .game-table-wrap .detail-player-copy {
+    display: grid;
+    grid-template-columns: 26px minmax(0, 1fr);
+    grid-template-areas:
+      "photo name"
+      ". starter";
+    gap: 3px 6px;
+    align-items: center;
+  }
+
+  .game-table-wrap .detail-player-copy a {
+    grid-area: name;
+    min-width: 0;
+  }
+
+  .game-table-wrap .game-starter-badge {
+    grid-area: starter;
+    justify-self: start;
+    padding: 1px 5px;
+    font-size: 0.5rem;
+  }
+
+  .game-table-wrap .detail-minutes-pill,
+  .game-table-wrap .detail-stat-pill {
+    min-width: 0;
+    font-size: 0.72rem;
   }
 
   .game-table-wrap .detail-row-starter td:first-child {
-    box-shadow: none;
-  }
-
-  .game-table-wrap .detail-table td:nth-child(6) {
-    display: flex;
+    box-shadow: inset 3px 0 0 rgba(var(--accent-rgb), 0.55);
   }
 }

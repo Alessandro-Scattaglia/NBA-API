@@ -1,6 +1,7 @@
 import { cache } from "../../cache/memoryCache.js";
+import { getTeamIdentityByCode } from "../../config/teams.js";
 import { getCurrentSeason, TTL } from "../../config/season.js";
-import type { ApiEnvelope, PlayerDetail, PlayersResponse } from "../../types/dto/index.js";
+import type { ApiEnvelope, PlayerDetail, PlayerRecentGame, PlayersResponse, TeamReference } from "../../types/dto/index.js";
 import { calculateAge, round, safeNumber } from "../../utils/date.js";
 import { mapAllStatsRows, mapStatsRows } from "../../utils/stats.js";
 import { loadPlayerCatalog } from "../shared/datasets.js";
@@ -38,6 +39,32 @@ export function getResultFromWinnerFlag(winner: unknown) {
     return "L";
   }
   return "";
+}
+
+function getTeamReferenceByCode(code: string): TeamReference | null {
+  const team = getTeamIdentityByCode(code);
+  return team
+    ? { teamId: team.teamId, name: team.name, code: team.code, logo: team.logo }
+    : null;
+}
+
+export function getPlayerGameTeams(matchup: string): Pick<PlayerRecentGame, "homeTeam" | "awayTeam"> {
+  const match = matchup.match(/^\s*([A-Z]{2,4})\s+(vs\.?|@)\s+([A-Z]{2,4})\s*$/i);
+  const firstTeam = match ? getTeamReferenceByCode(match[1]) : null;
+  const secondTeam = match ? getTeamReferenceByCode(match[3]) : null;
+
+  if (!match || !firstTeam || !secondTeam) {
+    return { homeTeam: null, awayTeam: null };
+  }
+
+  return match[2] === "@"
+    ? { awayTeam: firstTeam, homeTeam: secondTeam }
+    : { homeTeam: firstTeam, awayTeam: secondTeam };
+}
+
+function getEspnTeamReference(competitor: StatsRow | undefined): TeamReference | null {
+  const team = (competitor?.team as StatsRow | undefined) ?? {};
+  return getTeamReferenceByCode(String(team.abbreviation ?? ""));
 }
 
 export function createPlayersService(deps: ServiceDeps) {
@@ -113,18 +140,22 @@ export function createPlayersService(deps: ServiceDeps) {
 
         let recentGames = allGameLogs
           .slice(0, 5)
-          .map((row) => ({
-            gameId: String(row.GAME_ID ?? ""),
-            gameDate: new Date(String(row.GAME_DATE ?? new Date().toISOString())).toISOString(),
-            matchup: String(row.MATCHUP ?? ""),
-            result: String(row.WL ?? "").trim().toUpperCase() === "W" ? "W" : String(row.WL ?? "").trim().toUpperCase() === "L" ? "L" : "",
-            minutes: round(safeNumber(row.MIN)),
-            points: safeNumber(row.PTS),
-            rebounds: safeNumber(row.REB),
-            assists: safeNumber(row.AST),
-            steals: safeNumber(row.STL),
-            blocks: safeNumber(row.BLK)
-          }));
+          .map((row) => {
+            const matchup = String(row.MATCHUP ?? "");
+            return {
+              gameId: String(row.GAME_ID ?? ""),
+              gameDate: new Date(String(row.GAME_DATE ?? new Date().toISOString())).toISOString(),
+              matchup,
+              ...getPlayerGameTeams(matchup),
+              result: String(row.WL ?? "").trim().toUpperCase() === "W" ? "W" : String(row.WL ?? "").trim().toUpperCase() === "L" ? "L" : "",
+              minutes: round(safeNumber(row.MIN)),
+              points: safeNumber(row.PTS),
+              rebounds: safeNumber(row.REB),
+              assists: safeNumber(row.AST),
+              steals: safeNumber(row.STL),
+              blocks: safeNumber(row.BLK)
+            };
+          });
 
         if (recentGames.length === 0 && base.team && deps.client.getEspnTeamSchedule && deps.client.getEspnGameSummary) {
           const scheduleResult = await Promise.allSettled([
@@ -174,6 +205,8 @@ export function createPlayersService(deps: ServiceDeps) {
             const stats = (athlete.stats as string[] | undefined) ?? [];
             const competition = (completedEvents[index].competitions as Array<Record<string, unknown>> | undefined)?.[0];
             const competitors = (competition?.competitors as Array<Record<string, unknown>> | undefined) ?? [];
+            const homeCompetitor = competitors.find((competitor) => competitor.homeAway === "home");
+            const awayCompetitor = competitors.find((competitor) => competitor.homeAway === "away");
             const result = competitors.find((competitor) =>
               String((competitor.team as Record<string, unknown> | undefined)?.abbreviation ?? "").toLowerCase() ===
               base.team?.code.toLowerCase()
@@ -182,6 +215,8 @@ export function createPlayersService(deps: ServiceDeps) {
               gameId: String(completedEvents[index].id ?? ""),
               gameDate: new Date(String(completedEvents[index].date ?? new Date().toISOString())).toISOString(),
               matchup: String(completedEvents[index].name ?? ""),
+              homeTeam: getEspnTeamReference(homeCompetitor),
+              awayTeam: getEspnTeamReference(awayCompetitor),
               result: getResultFromWinnerFlag(result?.winner),
               minutes: round(safeNumber(stats[0])),
               points: safeNumber(stats[1]),

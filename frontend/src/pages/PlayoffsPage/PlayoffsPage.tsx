@@ -6,7 +6,7 @@ import { Badge, DataStamp, EmptyState, ErrorState, LoadingState, PageHeader } fr
 import { SurfaceCard } from "../../components/cards/SurfaceCard";
 import { StandingsTable } from "../../components/tables/StandingsTable";
 import { apiGet } from "../../lib/api";
-import { formatGameDateLabel, formatGameStatusText, formatStatusLabel, formatTime } from "../../lib/format";
+import { formatGameDateLabel, formatGameStatusText, formatStatusLabel, formatTime, isWinningGameScore } from "../../lib/format";
 import {
   btRecord,
   getFinalsSummary,
@@ -577,13 +577,17 @@ function PlayoffCalendar({
                         <NbaImage src={game.awayTeam.logo} alt="" className="mini-logo" />
                         <strong>{getTeamCode(game.awayTeam)}</strong>
                       </div>
-                      <span className="calendar-team-score">{displayScore(game, "away")}</span>
+                      <span className={`calendar-team-score${isWinningGameScore(game, "away") ? " game-score-winner" : ""}`}>
+                        {displayScore(game, "away")}
+                      </span>
                     </div>
 
                     <span className="calendar-game-separator">-</span>
 
                     <div className="calendar-team-inline calendar-team-inline-home">
-                      <span className="calendar-team-score">{displayScore(game, "home")}</span>
+                      <span className={`calendar-team-score${isWinningGameScore(game, "home") ? " game-score-winner" : ""}`}>
+                        {displayScore(game, "home")}
+                      </span>
                       <div className="game-team">
                         <strong>{getTeamCode(game.homeTeam)}</strong>
                         <NbaImage src={game.homeTeam.logo} alt="" className="mini-logo" />
@@ -591,9 +595,11 @@ function PlayoffCalendar({
                     </div>
                   </div>
 
-                  <div className="calendar-game-info">
-                    <span>{formatGameStatusText(game)}</span>
-                  </div>
+                  {game.status === "live" ? (
+                    <div className="calendar-game-info">
+                      <span>{formatGameStatusText(game)}</span>
+                    </div>
+                  ) : null}
                 </Link>
               ))}
             </div>

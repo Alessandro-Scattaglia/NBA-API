@@ -60,6 +60,8 @@ describe("HomePage", () => {
     expect(screen.getByRole("heading", { name: "Home", level: 1 })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Classifica aggiornata" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Conference Est" })).toBeInTheDocument();
+    expect(screen.getAllByRole("heading", { name: /^Conference (Ovest|Est)$/ }).map((heading) => heading.textContent))
+      .toEqual(["Conference Ovest", "Conference Est"]);
     expect(screen.getByRole("heading", { name: "Prossime partite" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Partite di oggi" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Partite di ieri" })).not.toBeInTheDocument();

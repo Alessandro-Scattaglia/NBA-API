@@ -5,7 +5,7 @@ import { Badge, DataStamp, EmptyState, ErrorState, LoadingState, PageHeader } fr
 import { SurfaceCard } from "../../components/cards/SurfaceCard";
 import { apiGet } from "../../lib/api";
 import { getBroadcastLinks } from "../../lib/broadcast";
-import { formatGamePhase, formatGameScore, formatGameStatusText, formatStatusLabel, formatTime } from "../../lib/format";
+import { formatGamePhase, formatGameScore, formatGameStatusText, formatStatusLabel, formatTime, isWinningGameScore } from "../../lib/format";
 import type { CalendarResponse, GameSummary, TeamsResponse } from "../../lib/types";
 import "./CalendarPage.css";
 
@@ -85,13 +85,17 @@ function CalendarDayList({ games }: { games: GameSummary[] }) {
                 <NbaImage src={game.awayTeam.logo} alt="" className="mini-logo" />
                 <strong>{game.awayTeam.code}</strong>
               </div>
-              <span className="calendar-team-score">{formatGameScore(game, "away")}</span>
+              <span className={`calendar-team-score${isWinningGameScore(game, "away") ? " game-score-winner" : ""}`}>
+                {formatGameScore(game, "away")}
+              </span>
             </div>
 
             <span className="calendar-game-separator">-</span>
 
             <div className="calendar-team-inline calendar-team-inline-home">
-              <span className="calendar-team-score">{formatGameScore(game, "home")}</span>
+              <span className={`calendar-team-score${isWinningGameScore(game, "home") ? " game-score-winner" : ""}`}>
+                {formatGameScore(game, "home")}
+              </span>
               <div className="game-team">
                 <strong>{game.homeTeam.code}</strong>
                 <NbaImage src={game.homeTeam.logo} alt="" className="mini-logo" />
@@ -100,9 +104,11 @@ function CalendarDayList({ games }: { games: GameSummary[] }) {
           </Link>
 
           <div className="calendar-game-info">
-            <Link to={`/games/${game.gameId}`} className="calendar-game-summary">
-              <span>{formatGameStatusText(game)}</span>
-            </Link>
+            {game.status === "live" ? (
+              <Link to={`/games/${game.gameId}`} className="calendar-game-summary">
+                <span>{formatGameStatusText(game)}</span>
+              </Link>
+            ) : null}
             {getBroadcastLinks(game.nationalTv).length > 0 ? (
               <div className="calendar-broadcast-links">
                 {getBroadcastLinks(game.nationalTv).map((broadcaster) => (

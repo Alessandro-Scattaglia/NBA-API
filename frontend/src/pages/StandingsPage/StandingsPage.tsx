@@ -38,13 +38,13 @@ export function StandingsPage() {
 
       <div className="conference-stack standings-conference-stack">
         <div className="conference-pane">
-          <SurfaceCard title="Conference Est">
-            <StandingsTable teams={data.east} />
+          <SurfaceCard title="Conference Ovest">
+            <StandingsTable teams={data.west} />
           </SurfaceCard>
         </div>
         <div className="conference-pane">
-          <SurfaceCard title="Conference Ovest">
-            <StandingsTable teams={data.west} />
+          <SurfaceCard title="Conference Est">
+            <StandingsTable teams={data.east} />
           </SurfaceCard>
         </div>
       </div>

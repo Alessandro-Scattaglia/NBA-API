@@ -115,6 +115,10 @@
   min-width: 0;
 }
 
+.home-games-layout {
+  align-items: start;
+}
+
 @media (max-width: 1080px) {
   .hero-card {
     border-radius: 20px;
@@ -130,5 +134,87 @@
 
   .hero-card-cta {
     width: 100%;
+  }
+}
+
+@media (max-width: 720px) {
+  .home-games-layout .game-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .home-games-layout .game-card {
+    gap: 8px;
+    padding: 10px;
+    border-radius: 12px;
+  }
+
+  .home-games-layout .game-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    font-size: 0.62rem;
+  }
+
+  .home-games-layout .game-card-head > span {
+    white-space: nowrap;
+    flex: 0 0 auto;
+  }
+
+  .home-games-layout .game-card-head .badge {
+    flex: 0 0 auto;
+    padding: 3px 4px;
+    font-size: 0.48rem;
+  }
+
+  .home-games-layout .game-matchup {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-areas:
+      "away home"
+      "score score";
+    align-items: center;
+    gap: 5px 4px;
+    width: 100%;
+  }
+
+  .home-games-layout .game-matchup > .game-team:first-child {
+    grid-area: away;
+  }
+
+  .home-games-layout .game-matchup > .game-team-right {
+    grid-area: home;
+  }
+
+  .home-games-layout .game-matchup > strong {
+    grid-area: score;
+    justify-self: center;
+    font-size: 0.76rem;
+    white-space: nowrap;
+  }
+
+  .home-games-layout .game-team {
+    gap: 4px;
+    font-size: 0.68rem;
+    white-space: nowrap;
+  }
+
+  .home-games-layout .game-team-right {
+    justify-content: flex-end;
+  }
+
+  .home-games-layout .mini-logo {
+    width: 18px;
+    height: 18px;
+  }
+
+  .home-games-layout .game-card-final .game-card-meta {
+    display: none;
+  }
+
+  .home-games-layout .game-card-meta {
+    padding-top: 6px;
+    font-size: 0.68rem;
   }
 }

@@ -2,13 +2,14 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { apiGet } from "../../lib/api";
 import type { HomeResponse } from "../../lib/types";
+import { GameScore } from "../../components/common/GameScore";
 import { DataStamp, EmptyState, ErrorState, LoadingState, PageHeader } from "../../components/common/States";
 import { NbaImage } from "../../components/common/NbaImage";
 import { SurfaceCard } from "../../components/cards/SurfaceCard";
 import { LeaderPanel } from "../../components/cards/LeaderPanel";
 import { GameList } from "../../components/tables/GameList";
 import { StandingsTable } from "../../components/tables/StandingsTable";
-import { formatConference, formatGameDateLabel, formatGameScore, formatGameStatusText } from "../../lib/format";
+import { formatConference, formatDate, formatGameDateLabel, formatGameStatusText } from "../../lib/format";
 import type { StandingsResponse } from "../../lib/types";
 import "./HomePage.css";
 
@@ -48,11 +49,11 @@ export function HomePage() {
           <>
           <DataStamp updatedAt={standingsQuery.data.meta.updatedAt} stale={standingsQuery.data.meta.stale} />
           <div className="grid-2 home-standings-grid">
-            <SurfaceCard title="Conference Est">
-              <StandingsTable teams={standingsQuery.data.data.east} />
-            </SurfaceCard>
             <SurfaceCard title="Conference Ovest">
               <StandingsTable teams={standingsQuery.data.data.west} />
+            </SurfaceCard>
+            <SurfaceCard title="Conference Est">
+              <StandingsTable teams={standingsQuery.data.data.east} />
             </SurfaceCard>
           </div>
           </>
@@ -69,7 +70,11 @@ export function HomePage() {
         <SurfaceCard title="Partita in evidenza" subtitle="La sfida piu` rilevante del momento">
           <Link to={`/games/${data.featuredGame.gameId}`} className="entity-card">
             <div className="entity-meta">
-              <span>{formatGameDateLabel(data.featuredGame)}</span>
+              <span>
+                {data.featuredGame.status === "scheduled"
+                  ? formatDate(data.featuredGame.dateTimeUtc)
+                  : formatGameDateLabel(data.featuredGame)}
+              </span>
               <span>{formatGameStatusText(data.featuredGame)}</span>
             </div>
             <div className="game-matchup">
@@ -77,9 +82,7 @@ export function HomePage() {
                 <NbaImage src={data.featuredGame.awayTeam.logo} alt="" className="mini-logo" />
                 <strong>{data.featuredGame.awayTeam.name}</strong>
               </div>
-              <strong>
-                {formatGameScore(data.featuredGame, "away")} - {formatGameScore(data.featuredGame, "home")}
-              </strong>
+              <strong className="game-score-pair"><GameScore game={data.featuredGame} /></strong>
               <div className="game-team game-team-right">
                 <strong>{data.featuredGame.homeTeam.name}</strong>
                 <NbaImage src={data.featuredGame.homeTeam.logo} alt="" className="mini-logo" />
@@ -135,7 +138,7 @@ export function HomePage() {
         ))}
       </div>
 
-      <div className="grid-2">
+      <div className="grid-2 home-games-layout">
         <SurfaceCard title="Partite di oggi">
           {data.todayGames.length > 0 ? <GameList games={data.todayGames} /> : <EmptyState label="Oggi non risultano partite." />}
         </SurfaceCard>

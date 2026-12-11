@@ -130,45 +130,66 @@ export function PlayerDetailPage() {
 
         <SurfaceCard title="Ultime gare">
           {data.recentGames.length > 0 ? (
-            <div className="table-wrap">
-              <table className="detail-table">
-                <thead>
-                  <tr>
-                    <th>Data</th>
-                    <th>Incontro</th>
-                    <th>Ris</th>
-                    <th>Punti</th>
-                    <th>Rimbalzi</th>
-                    <th>Assist</th>
-                    <th>Min</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.recentGames.map((game: PlayerRecentGame) => (
-                    <tr key={game.gameId}>
-                      <td><Link to={`/games/${game.gameId}`}>{formatDate(game.gameDate)}</Link></td>
-                      <td><Link to={`/games/${game.gameId}`}>{formatMatchup(game.matchup)}</Link></td>
-                      <td>
-                        <span
-                          className={`result-pill ${
-                            game.result === "W"
-                              ? "result-pill-win"
-                              : game.result === "L"
-                                ? "result-pill-loss"
-                                : ""
-                          }`}
-                        >
-                          {game.result}
+            <div className="player-recent-games">
+              {data.recentGames.map((game: PlayerRecentGame) => (
+                <Link
+                  key={game.gameId}
+                  to={`/games/${game.gameId}`}
+                  className="game-card player-recent-game-card"
+                >
+                  <div className="game-card-head player-recent-game-header">
+                    <time dateTime={game.gameDate}>{formatDate(game.gameDate)}</time>
+                    {game.result ? (
+                      <span
+                        className={`result-pill ${
+                          game.result === "W"
+                            ? "result-pill-win"
+                            : game.result === "L"
+                              ? "result-pill-loss"
+                              : ""
+                        }`}
+                      >
+                        {game.result}
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="player-recent-game-matchup">
+                    {game.awayTeam && game.homeTeam ? (
+                      <>
+                        <span className="player-recent-game-team">
+                          <NbaImage src={game.awayTeam.logo} alt="" className="player-recent-game-logo" />
+                          <strong>{game.awayTeam.code}</strong>
                         </span>
-                      </td>
-                      <td>{game.points}</td>
-                      <td>{game.rebounds}</td>
-                      <td>{game.assists}</td>
-                      <td>{game.minutes}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                        <span className="player-recent-game-at">@</span>
+                        <span className="player-recent-game-team">
+                          <NbaImage src={game.homeTeam.logo} alt="" className="player-recent-game-logo" />
+                          <strong>{game.homeTeam.code}</strong>
+                        </span>
+                      </>
+                    ) : (
+                      <strong className="player-recent-game-matchup-fallback">{formatMatchup(game.matchup)}</strong>
+                    )}
+                  </div>
+                  <div className="player-recent-game-stats">
+                    <div className="player-recent-game-stat player-recent-game-points">
+                      <span>PTS</span>
+                      <strong>{game.points}</strong>
+                    </div>
+                    <div className="player-recent-game-stat player-recent-game-rebounds">
+                      <span>RIM</span>
+                      <strong>{game.rebounds}</strong>
+                    </div>
+                    <div className="player-recent-game-stat player-recent-game-assists">
+                      <span>AST</span>
+                      <strong>{game.assists}</strong>
+                    </div>
+                    <div className="player-recent-game-stat player-recent-game-minutes">
+                      <span>Min</span>
+                      <strong>{game.minutes}</strong>
+                    </div>
+                  </div>
+                </Link>
+              ))}
             </div>
           ) : (
             <EmptyState label="Nessuna partita recente disponibile." />

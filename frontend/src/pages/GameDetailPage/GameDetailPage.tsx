@@ -13,6 +13,7 @@ import {
   formatGameScore,
   formatGameStatusText,
   formatStatusLabel,
+  isWinningGameScore,
 } from "../../lib/format";
 import type { GameDetail, GameLeader, GamePlayerLine } from "../../lib/types";
 import "./GameDetailPage.css";
@@ -232,7 +233,6 @@ function buildPerformanceHighlights(
 
 function LeaderSection({
   title,
-  subtitle,
   leaders,
   playerRows,
   game,
@@ -240,7 +240,6 @@ function LeaderSection({
   tone
 }: {
   title: string;
-  subtitle: string;
   leaders: GameLeader[];
   playerRows: GamePlayerLine[];
   game: GameDetail["game"];
@@ -248,15 +247,19 @@ function LeaderSection({
   tone: "away" | "home";
 }) {
   return (
-    <SurfaceCard title={title} subtitle={subtitle}>
+    <SurfaceCard title={title}>
       {leaders.length > 0 ? (
         <div className="leader-list">
           {leaders.map((leader, index) => {
             const line = getLeaderLine(leader, playerRows);
             const highlights = buildPerformanceHighlights(leader, line, game, playerRows);
             const primaryHighlight = highlights[0] ?? null;
-            const secondaryHighlights = highlights.slice(1, 4);
-            const summary = `${leader.points} PT • ${leader.rebounds} REB • ${leader.assists} AST`;
+            const performanceStats = [
+              { label: "PT", value: leader.points, tone: "points" },
+              { label: "REB", value: line?.rebounds ?? leader.rebounds, tone: "rebounds" },
+              { label: "AST", value: line?.assists ?? leader.assists }
+            ] as const;
+            const summary = performanceStats.map(({ label, value }) => `${label}: ${value}`).join(" • ");
             const tooltip = [summary, ...highlights.map((highlight) => `${highlight.label}: ${highlight.description}`)].join("\n");
 
             return (
@@ -277,33 +280,29 @@ function LeaderSection({
                 <div className="game-leader-copy">
                   <strong>{leader.fullName}</strong>
 
-                  <div className="game-leader-meta-row">
-                    <p className="game-leader-performance-summary">
-                      <span className="game-leader-performance-stat game-leader-performance-stat-points">{leader.points} PT</span>
-                      <span className="game-leader-performance-dot">•</span>
-                      <span className="game-leader-performance-stat game-leader-performance-stat-rebounds">{leader.rebounds} REB</span>
-                      <span className="game-leader-performance-dot">•</span>
-                      <span className="game-leader-performance-stat game-leader-performance-stat-assists">{leader.assists} AST</span>
-                    </p>
-                    {primaryHighlight ? (
-                      <span className={`game-highlight-badge game-highlight-badge-${primaryHighlight.tone}`}>
-                        <span className="game-highlight-badge-icon">{primaryHighlight.icon}</span>
-                        <span>{primaryHighlight.label}</span>
+                  <div className="game-leader-stats">
+                    {performanceStats.map((stat) => (
+                      <span
+                        key={stat.label}
+                        className={`game-leader-stat${"tone" in stat ? ` game-leader-stat-${stat.tone}` : ""}`}
+                        aria-label={`${stat.label}: ${stat.value}`}
+                      >
+                        <strong>{stat.value}</strong>
+                        <small>{stat.label}</small>
                       </span>
-                    ) : null}
+                    ))}
                   </div>
-
-                  {secondaryHighlights.length > 0 ? (
-                    <div className="game-highlight-badge-row">
-                      {secondaryHighlights.map((highlight) => (
-                        <span key={highlight.key} className={`game-highlight-badge game-highlight-badge-secondary game-highlight-badge-${highlight.tone}`}>
-                          <span className="game-highlight-badge-icon">{highlight.icon}</span>
-                          <span>{highlight.label}</span>
-                        </span>
-                      ))}
-                    </div>
-                  ) : null}
                 </div>
+                {highlights.length > 0 ? (
+                  <div className="game-highlight-badge-row game-leader-highlights">
+                    {highlights.slice(0, 4).map((highlight) => (
+                      <span key={highlight.key} className={`game-highlight-badge game-highlight-badge-secondary game-highlight-badge-${highlight.tone}`}>
+                        <span className="game-highlight-badge-icon">{highlight.icon}</span>
+                        <span>{highlight.label}</span>
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
               </Link>
             );
           })}
@@ -337,7 +336,13 @@ function PlayerTable({
   return (
     <SurfaceCard title={`Tabellino ${team.code}`} subtitle={team.name}>
       {rows.length > 0 ? (
-        <div className="game-table-wrap">
+        <>
+          <div
+            className="game-table-wrap"
+            role="region"
+            aria-label={`Tabellino ${team.code} scorribile`}
+            tabIndex={0}
+          >
           <table className={`detail-table detail-table-${tone}`} aria-label={`Tabellino ${team.code}`}>
             <thead>
               <tr>
@@ -368,6 +373,7 @@ function PlayerTable({
                       <Link {...getPlayerLinkProps(player.playerId, player.headshot)}>
                         <strong>{player.fullName}</strong>
                       </Link>
+                      {player.starter ? <span className="game-starter-badge">Titolare</span> : null}
                     </div>
                   </td>
                   <td data-label="Minuti">
@@ -398,7 +404,8 @@ function PlayerTable({
               ))}
             </tbody>
           </table>
-        </div>
+          </div>
+        </>
       ) : (
         <EmptyState label={emptyLabel} />
       )}
@@ -437,10 +444,7 @@ export function GameDetailPage() {
 
   return (
     <>
-      <PageHeader
-        title={`${data.game.awayTeam.name} VS ${data.game.homeTeam.name}`}
-        description="Punteggio, stato, leader e tabellino completo della partita."
-      />
+      <PageHeader title="Dettaglio partita" description="Punteggio e tabellino completo della partita." />
       {query.error ? <ErrorState message={query.error.message} /> : null}
       <DataStamp updatedAt={meta.updatedAt} stale={meta.stale} />
 
@@ -464,7 +468,7 @@ export function GameDetailPage() {
             <div className="game-team-panel game-team-panel-away">
               <div className="game-team-panel-head">
                 <span className="game-team-side">Ospiti</span>
-                <span className="game-team-record">{data.game.awayTeam.record ?? "--"}</span>
+                {data.game.awayTeam.record ? <span className="game-team-record">{data.game.awayTeam.record}</span> : null}
               </div>
               <div className="game-team-brand">
                 <NbaImage src={data.game.awayTeam.logo} alt="" className="team-logo-large" />
@@ -478,17 +482,23 @@ export function GameDetailPage() {
             <div className="game-score-center">
               <span className="game-score-versus">VS</span>
               <strong className="game-score-value">
-                <span>{formatGameScore(data.game, "away")}</span>
+                <span className={isWinningGameScore(data.game, "away") ? "game-score-winner" : undefined}>
+                  {formatGameScore(data.game, "away")}
+                </span>
                 <small>-</small>
-                <span>{formatGameScore(data.game, "home")}</span>
+                <span className={isWinningGameScore(data.game, "home") ? "game-score-winner" : undefined}>
+                  {formatGameScore(data.game, "home")}
+                </span>
               </strong>
-              <span className="game-score-status">{formatGameStatusText(data.game)}</span>
+              {data.game.status === "live" ? (
+                <span className="game-score-status">{formatGameStatusText(data.game)}</span>
+              ) : null}
             </div>
 
             <div className="game-team-panel game-team-panel-home">
               <div className="game-team-panel-head">
                 <span className="game-team-side">Casa</span>
-                <span className="game-team-record">{data.game.homeTeam.record ?? "--"}</span>
+                {data.game.homeTeam.record ? <span className="game-team-record">{data.game.homeTeam.record}</span> : null}
               </div>
               <div className="game-team-brand game-team-brand-home">
                 <div>
@@ -506,7 +516,6 @@ export function GameDetailPage() {
       <div className="grid-2">
         <LeaderSection
           title={`Migliori prestazioni ${data.game.awayTeam.code}`}
-          subtitle={data.game.awayTeam.name}
           leaders={data.awayLeaders}
           playerRows={data.awayPlayers}
           game={data.game}
@@ -515,7 +524,6 @@ export function GameDetailPage() {
         />
         <LeaderSection
           title={`Migliori prestazioni ${data.game.homeTeam.code}`}
-          subtitle={data.game.homeTeam.name}
           leaders={data.homeLeaders}
           playerRows={data.homePlayers}
           game={data.game}

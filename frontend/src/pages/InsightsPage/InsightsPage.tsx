@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { NbaImage } from "../../components/common/NbaImage";
+import { GameScore } from "../../components/common/GameScore";
 import { SurfaceCard } from "../../components/cards/SurfaceCard";
 import { DataStamp, EmptyState, ErrorState, LoadingState, PageHeader, Badge } from "../../components/common/States";
 import { apiGet } from "../../lib/api";
-import { formatDate, formatGameDateLabel, formatGameScore, formatNumber } from "../../lib/format";
+import { formatDate, formatGameDateLabel, formatNumber } from "../../lib/format";
 import type { InsightGame, InsightPlayer, InsightTeam, InsightsResponse } from "../../lib/types";
 import "./InsightsPage.css";
 
@@ -126,7 +127,7 @@ function InterestingGame({ item }: { item: InsightGame }) {
           <NbaImage src={item.game.awayTeam.logo} alt="" className="insight-game-logo" />
           <strong>{item.game.awayTeam.code}</strong>
         </div>
-        <span>{formatGameScore(item.game, "away")} - {formatGameScore(item.game, "home")}</span>
+        <span className="insight-game-score"><GameScore game={item.game} /></span>
         <div className="insight-game-team">
           <strong>{item.game.homeTeam.code}</strong>
           <NbaImage src={item.game.homeTeam.logo} alt="" className="insight-game-logo" />

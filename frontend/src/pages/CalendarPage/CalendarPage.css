@@ -112,11 +112,14 @@
 
 .calendar-game-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "time"
+    "matchup"
+    "info";
+  gap: 8px;
   align-items: center;
   padding: 10px 12px;
-  min-height: 96px;
   border-radius: 14px;
   border: 1px solid var(--line);
   background: var(--surface-strong);
@@ -132,13 +135,14 @@
 }
 
 .calendar-game-time {
-  display: grid;
-  gap: 5px;
-  justify-items: start;
+  grid-area: time;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   color: inherit;
   text-decoration: none;
   min-width: 0;
-  overflow-wrap: anywhere;
 }
 
 .calendar-game-hour {
@@ -147,29 +151,31 @@
 }
 
 .calendar-game-matchup {
-  display: flex;
+  grid-area: matchup;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
   color: inherit;
   text-decoration: none;
-  grid-column: 1 / -1;
-  grid-row: 2;
 }
 
 .calendar-team-inline {
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 6px;
   min-width: 0;
 }
 
 .calendar-team-inline-home {
-  margin-left: auto;
+  margin-left: 0;
 }
 
 .calendar-team-inline .game-team {
   flex: 0 0 auto;
+  gap: 6px;
 }
 
 .calendar-team-score {
@@ -177,7 +183,7 @@
   flex: 0 0 auto;
   text-align: center;
   font-size: 0.95rem;
-  font-weight: 800;
+  font-weight: 600;
 }
 
 .calendar-game-separator {
@@ -187,14 +193,17 @@
 }
 
 .calendar-game-info {
+  grid-area: info;
   display: grid;
   gap: 2px;
-  justify-items: end;
-  text-align: right;
+  justify-items: start;
+  text-align: left;
   min-width: 0;
-  grid-column: 2;
-  grid-row: 1;
   overflow-wrap: anywhere;
+}
+
+.calendar-game-info:empty {
+  display: none;
 }
 
 .calendar-game-summary {
@@ -242,24 +251,11 @@
 
 @media (max-width: 1080px) {
   .calendar-game-row {
-    grid-template-columns: 1fr;
     min-height: 0;
-  }
-
-  .calendar-game-info {
-    grid-column: 1;
-    grid-row: 3;
-    justify-items: start;
-    text-align: left;
   }
 
   .calendar-broadcast-links {
     justify-content: flex-start;
-  }
-
-  .calendar-game-matchup {
-    width: 100%;
-    grid-column: 1;
   }
 
   .calendar-rail {
@@ -293,6 +289,31 @@
     align-items: center;
   }
 
+  .calendar-rail > :nth-child(1) {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .calendar-rail > :nth-child(2) {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .calendar-rail > .calendar-date-strip {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .calendar-rail > :nth-child(4) {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .calendar-rail > :nth-child(5) {
+    grid-column: 4;
+    grid-row: 1;
+  }
+
   .calendar-nav-button {
     width: 100%;
     min-width: 0;
@@ -301,8 +322,6 @@
   }
 
   .calendar-date-strip {
-    grid-column: 1 / -1;
-    order: 0;
     margin-top: 2px;
     padding: 2px 2px 6px;
     border-radius: 12px;
@@ -327,22 +346,8 @@
     scroll-snap-align: start;
   }
 
-  .calendar-game-matchup {
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
-  .calendar-game-separator {
-    display: none;
-  }
-
   .calendar-team-inline {
-    width: 100%;
-    justify-content: space-between;
-  }
-
-  .calendar-team-inline-home {
-    margin-left: 0;
+    width: auto;
   }
 
   .calendar-game-time {

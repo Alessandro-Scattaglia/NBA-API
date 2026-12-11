@@ -84,7 +84,7 @@
 
 .insight-feature {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 12px;
   align-items: center;
   min-height: 76px;
@@ -124,7 +124,7 @@
 
 .insight-game {
   display: grid;
-  grid-template-columns: minmax(160px, 1fr) minmax(180px, 1fr) minmax(180px, 1fr);
+  grid-template-columns: minmax(140px, 0.8fr) minmax(0, 1.2fr) minmax(160px, 1fr);
   gap: 16px;
   align-items: center;
   padding: 14px 16px;
@@ -176,9 +176,11 @@
   object-fit: contain;
 }
 
-.insight-game-matchup span {
-  color: var(--accent);
-  font-weight: 700;
+.insight-game-score {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  font-weight: 600;
   white-space: nowrap;
 }
 
@@ -211,6 +213,33 @@
   }
 
   .insight-game-matchup {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .insight-game-team {
+    gap: 4px;
+  }
+
+  .insight-game-team strong {
+    font-size: 0.82rem;
+  }
+
+  .insight-game-matchup > .insight-game-team:last-child {
     justify-content: flex-start;
+  }
+
+  .insight-feature {
+    gap: 9px;
+  }
+
+  .insight-team-logo,
+  .insight-player-headshot {
+    width: 40px;
+    height: 40px;
+  }
+
+  .insight-feature-value {
+    font-size: 1rem;
   }
 }

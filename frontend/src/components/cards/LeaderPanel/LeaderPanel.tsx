@@ -13,7 +13,7 @@ export function LeaderPanel({ category }: { category: LeaderCategory }) {
           <Link key={leader.playerId} to={`/players/${leader.playerId}`} className="leader-row">
             <div className="leader-rank">{index + 1}</div>
             <NbaImage src={leader.headshot} alt="" className="leader-headshot" />
-            <div>
+            <div className="leader-copy">
               <strong>{leader.fullName}</strong>
               <p>{leader.team?.code ?? "Svincolato"} · {formatNumber(leader.gamesPlayed, 0)} presenze</p>
             </div>

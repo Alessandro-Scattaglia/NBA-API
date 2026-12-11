@@ -38,6 +38,8 @@ export interface PlayerRecentGame {
   gameId: string;
   gameDate: string;
   matchup: string;
+  homeTeam: TeamReference | null;
+  awayTeam: TeamReference | null;
   result: string;
   minutes: number;
   points: number;
