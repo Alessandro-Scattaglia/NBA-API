@@ -44,5 +44,4 @@ export function createRuntimeEnv(bindings: WorkerEnv = {}): RuntimeEnv {
   };
 }
 
-export const env = createRuntimeEnv();
 import type { KVNamespace } from "../cache/kv.js";

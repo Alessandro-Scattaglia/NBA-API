@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createNbaApiClient } from "../../nba-client/client.js";
 import { MemoryCache } from "../../cache/memoryCache.js";
-import { SEASON_END_DATE, SEASON_START_DATE } from "../../config/season.js";
+import { seasonEndDate, seasonStartDate } from "../../config/season.js";
 import { loadCalendarRange, loadRecentGames } from "./datasets.js";
 
 describe("calendar provider merge", () => {
@@ -94,7 +94,7 @@ describe("calendar provider merge", () => {
       homeTeam: { teamId: 1610612738, score: 100 }, awayTeam: { teamId: 1610612747, score: 90 }
     }] }] } });
     await cache.waitForRefreshes();
-    expect((await cache.getCached("schedule-snapshot-games"))?.value).toBeTruthy();
+    expect((await cache.getCached("schedule-snapshot-games:2026-27:v2"))?.value).toBeTruthy();
     await loadCalendarRange({ client, cache }, "2026-11-18", "2026-11-18");
     await cache.waitForRefreshes();
     const recovered = await loadCalendarRange({ client, cache }, "2026-11-18", "2026-11-18");
@@ -153,8 +153,8 @@ describe("calendar provider merge", () => {
       getScheduleSnapshot: async () => ({ leagueSchedule: { gameDates: [] } })
     } as never;
 
-    const state = await loadCalendarRange({ client, cache: new MemoryCache() }, SEASON_START_DATE, SEASON_END_DATE, true);
-    expect(requested).toEqual([SEASON_START_DATE, SEASON_END_DATE]);
+    const state = await loadCalendarRange({ client, cache: new MemoryCache() }, seasonStartDate("2026-27"), seasonEndDate("2026-27"), true);
+    expect(requested).toEqual(["2026-10-01", "2027-07-31"]);
     expect(state.value.some((game) => game.gameId === "future-game")).toBe(true);
   });
 
@@ -259,7 +259,7 @@ describe("calendar provider merge", () => {
 
     await loadCalendarRange({ client, cache }, "2026-10-03", "2026-10-03");
 
-    expect(cache.getStats().keys.some((key) => key.startsWith("calendar:v7:"))).toBe(true);
+    expect(cache.getStats().keys.some((key) => key.startsWith("calendar:v8:"))).toBe(true);
   });
 
   it("merges providers by team IDs even when their codes differ", async () => {

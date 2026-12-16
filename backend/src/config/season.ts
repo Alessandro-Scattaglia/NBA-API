@@ -26,13 +26,31 @@ export function validateSeason(value: string | undefined): string {
   return `${startYear}-${String(startYear + 1).slice(-2).padStart(2, "0")}`;
 }
 
+export const MIN_PLAUSIBLE_SEASON_START_YEAR = 2020;
+
+export function isPlausibleSeason(season: string): boolean {
+  return seasonStartYear(season) >= MIN_PLAUSIBLE_SEASON_START_YEAR;
+}
+
 export function inferSeasonFromDate(date = new Date()): string {
   const currentDate = new Date(date);
   const year = currentDate.getUTCFullYear();
   const month = currentDate.getUTCMonth() + 1;
   const startYear = month >= 10 ? year : year - 1;
+  const season = `${startYear}-${String(startYear + 1).slice(-2).padStart(2, "0")}`;
 
-  return `${startYear}-${String(startYear + 1).slice(-2).padStart(2, "0")}`;
+  if (!isPlausibleSeason(season)) {
+    // In Cloudflare Workers `new Date()` in global scope is the epoch
+    // (1970-01-01). Deriving a season from it silently produced "1969-70"
+    // and poisoned every module-load constant derived from it.
+    console.warn(
+      `[season] Implausible season "${season}" inferred from date ${currentDate.toISOString()}; ` +
+        "this usually means the date was read in Workers global scope (epoch). " +
+        "Read the current season inside a request/scheduled handler instead."
+    );
+  }
+
+  return season;
 }
 
 export function resolveSeason(date = new Date(), override?: string): string {
@@ -45,13 +63,13 @@ export function resolveSeason(date = new Date(), override?: string): string {
 
 export function getSeasonPhase(date = new Date(), season = resolveSeason(date)): SeasonPhase {
   const currentDate = new Date(date);
-  const seasonStartYear = Number(season.slice(0, 4));
-  const preseasonStart = new Date(Date.UTC(seasonStartYear, 8, 1));
-  const regularSeasonStart = new Date(Date.UTC(seasonStartYear, 9, 1));
-  const nbaCupStart = new Date(Date.UTC(seasonStartYear, 10, 1));
-  const playInStart = new Date(Date.UTC(seasonStartYear + 1, 3, 10));
-  const playoffsStart = new Date(Date.UTC(seasonStartYear + 1, 3, 15));
-  const offseasonStart = new Date(Date.UTC(seasonStartYear + 1, 6, 1));
+  const startYear = seasonStartYear(season);
+  const preseasonStart = new Date(Date.UTC(startYear, 8, 1));
+  const regularSeasonStart = new Date(Date.UTC(startYear, 9, 1));
+  const nbaCupStart = new Date(Date.UTC(startYear, 10, 1));
+  const playInStart = new Date(Date.UTC(startYear + 1, 3, 10));
+  const playoffsStart = new Date(Date.UTC(startYear + 1, 3, 15));
+  const offseasonStart = new Date(Date.UTC(startYear + 1, 6, 1));
 
   if (currentDate >= preseasonStart && currentDate < regularSeasonStart) {
     return "preseason";
@@ -77,17 +95,39 @@ export function getSeasonPhase(date = new Date(), season = resolveSeason(date)):
 }
 
 export function getCurrentSeason(): string {
-  return resolveSeason(new Date());
+  const season = resolveSeason(new Date());
+  if (!isPlausibleSeason(season)) {
+    throw new Error(
+      `Implausible current season "${season}": the system date looks like the epoch. ` +
+        "In Cloudflare Workers the current season must be read inside a request or scheduled handler, never in global scope."
+    );
+  }
+  return season;
 }
 
-const INITIAL_SEASON = getCurrentSeason();
-export const SEASON_START_YEAR = Number(INITIAL_SEASON.slice(0, 4));
-export const SEASON_END_YEAR = Number(INITIAL_SEASON.slice(5, 7)) + 2000;
-export const PLAYOFF_PICTURE_SEASON_ID = `2${SEASON_START_YEAR}`;
+// Pure helpers: the season is always an explicit input, never derived from
+// `new Date()` at module load (Workers global scope date is the epoch).
+export function seasonStartYear(season: string): number {
+  return Number(validateSeason(season).slice(0, 4));
+}
+
+export function seasonEndYear(season: string): number {
+  return seasonStartYear(season) + 1;
+}
+
+export function playoffPictureSeasonId(season: string): string {
+  return `2${seasonStartYear(season)}`;
+}
+
 export const REGULAR_SEASON_LABEL = "Regular Season";
-export const SEASON_START_DATE = `${SEASON_START_YEAR}-10-01`;
-export const SEASON_END_DATE = `${SEASON_END_YEAR}-07-31`;
-const PLAY_IN_START = new Date(Date.UTC(SEASON_END_YEAR, 3, 14));
+
+export function seasonStartDate(season: string): string {
+  return `${seasonStartYear(season)}-10-01`;
+}
+
+export function seasonEndDate(season: string): string {
+  return `${seasonEndYear(season)}-07-31`;
+}
 
 export const TTL = {
   live: 30_000,
@@ -97,18 +137,19 @@ export const TTL = {
   calendar: 10 * 60_000
 } as const;
 
-export function getSeasonBounds() {
+export function getSeasonBounds(season: string) {
   return {
-    start: new Date(Date.UTC(SEASON_START_YEAR, 9, 1)),
-    end: new Date(Date.UTC(SEASON_END_YEAR, 6, 31))
+    start: new Date(Date.UTC(seasonStartYear(season), 9, 1)),
+    end: new Date(Date.UTC(seasonEndYear(season), 6, 31))
   };
 }
 
-export function isDateInsideSeason(date: Date) {
-  const { start, end } = getSeasonBounds();
+export function isDateInsideSeason(date: Date, season: string) {
+  const { start, end } = getSeasonBounds(season);
   return date >= start && date <= end;
 }
 
 export function getHomeSpotlightMode(date = new Date()) {
-  return date >= PLAY_IN_START ? "playoffs" : "standings";
+  const playInStart = new Date(Date.UTC(seasonEndYear(inferSeasonFromDate(date)), 3, 14));
+  return date >= playInStart ? "playoffs" : "standings";
 }

@@ -1,7 +1,7 @@
 import { cache } from "../../cache/memoryCache.js";
 import { createRuntimeEnv } from "../../config/env.js";
 import { TEAM_DIRECTORY, getTeamIdentity, getTeamIdentityByCode } from "../../config/teams.js";
-import { getCurrentSeason, SEASON_END_DATE, SEASON_START_DATE, TTL } from "../../config/season.js";
+import { getCurrentSeason, TTL } from "../../config/season.js";
 import type {
   GamePhase,
   GameSummary,
@@ -1362,7 +1362,8 @@ export async function loadScheduleSnapshotGames(deps: ServiceDeps, forceRefresh 
       .map((game) => mapScheduleSnapshotGame(game))
       .sort((left, right) => left.dateTimeUtc.localeCompare(right.dateTimeUtc));
   };
-  return forceRefresh ? getCache(deps).refresh("schedule-snapshot-games", TTL.calendar, loader, (games) => games.length > 0) : getCache(deps).getOrLoad("schedule-snapshot-games", TTL.calendar, loader, true, (games) => games.length > 0);
+  const key = `schedule-snapshot-games:${getCurrentSeason()}:v2`;
+  return forceRefresh ? getCache(deps).refresh(key, TTL.calendar, loader, (games) => games.length > 0) : getCache(deps).getOrLoad(key, TTL.calendar, loader, true, (games) => games.length > 0);
 }
 
 export async function loadRecentGames(deps: ServiceDeps, days = 45) {
@@ -1409,7 +1410,7 @@ export async function loadRecentGames(deps: ServiceDeps, days = 45) {
 
 export async function loadCalendarRange(deps: ServiceDeps, from?: string, to?: string, forceRefresh = false) {
   const range = clampToSeason(from, to);
-  const key = `calendar:v7:${range.from}:${range.to}`;
+  const key = `calendar:v8:${range.from}:${range.to}`;
   const isCurrentDay = range.from <= getItalianDate() && range.to >= getItalianDate();
   const providerTimeoutMs = Math.min(deps.runtimeEnv?.requestTimeoutMs ?? 6_000, 2_000);
   const ttl = isCurrentDay ? TTL.live : TTL.calendar;
@@ -1438,7 +1439,7 @@ export async function loadCalendarRange(deps: ServiceDeps, from?: string, to?: s
         return date >= range.from && date <= range.to;
       });
     };
-    const espnKey = `espn-calendar:${range.from}:${range.to}`;
+    const espnKey = `espn-calendar:v2:${range.from}:${range.to}`;
     const espnRequest = forceRefresh
       ? getCache(deps).refresh(espnKey, ttl, loadEspnGames, () => true, undefined, false)
       : getCache(deps).getOrLoad(espnKey, ttl, loadEspnGames, true, () => true, undefined, false);
