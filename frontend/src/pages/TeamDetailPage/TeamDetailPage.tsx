@@ -135,7 +135,7 @@ export function TeamDetailPage() {
         <div className="grid-2 team-games-grid">
           <SurfaceCard title="Ultime 5 partite">
             {recentGames.length > 0 ? (
-              <div className="team-recent-games">
+              <div className="team-game-list">
                 <GameList games={recentGames} teamId={data.teamId} />
               </div>
             ) : (
@@ -143,7 +143,13 @@ export function TeamDetailPage() {
             )}
           </SurfaceCard>
           <SurfaceCard title="Prossime 5 partite">
-            {upcomingGames.length > 0 ? <GameList games={upcomingGames} teamId={data.teamId} /> : <EmptyState label="Nessuna partita programmata disponibile." />}
+            {upcomingGames.length > 0 ? (
+              <div className="team-game-list">
+                <GameList games={upcomingGames} teamId={data.teamId} />
+              </div>
+            ) : (
+              <EmptyState label="Nessuna partita programmata disponibile." />
+            )}
           </SurfaceCard>
         </div>
       </div>

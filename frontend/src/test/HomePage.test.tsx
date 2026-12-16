@@ -93,12 +93,13 @@ describe("HomePage", () => {
       meta: { updatedAt: "2026-11-30T09:00:00Z", stale: false, source: [] }
     });
 
-    const { unmount } = render(
+    const { container, unmount } = render(
       <QueryClientProvider client={queryClient}>
         <MemoryRouter><HomePage /></MemoryRouter>
       </QueryClientProvider>
     );
 
+    expect(container.querySelector(".home-featured-game")).toBeInTheDocument();
     expect(screen.getAllByLabelText("-- - --")).toHaveLength(2);
     expect(screen.getByLabelText("0 - 0")).toBeInTheDocument();
     unmount();

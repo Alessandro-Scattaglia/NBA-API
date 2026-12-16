@@ -160,7 +160,7 @@ export function PlayerDetailPage() {
                           <NbaImage src={game.awayTeam.logo} alt="" className="player-recent-game-logo" />
                           <strong>{game.awayTeam.code}</strong>
                         </span>
-                        <span className="player-recent-game-at">@</span>
+                        <span className="player-recent-game-vs">vs</span>
                         <span className="player-recent-game-team">
                           <NbaImage src={game.homeTeam.logo} alt="" className="player-recent-game-logo" />
                           <strong>{game.homeTeam.code}</strong>

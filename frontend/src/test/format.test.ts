@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isWinningGameScore } from "../lib/format";
+import { formatMatchup, isWinningGameScore } from "../lib/format";
 import type { GameSummary } from "../lib/types";
 
 function game(status: GameSummary["status"], homeScore: number | null, awayScore: number | null) {
@@ -23,5 +23,11 @@ describe("isWinningGameScore", () => {
     expect(isWinningGameScore(game("live", 80, 70), "home")).toBe(false);
     expect(isWinningGameScore(game("final", 100, 100), "home")).toBe(false);
     expect(isWinningGameScore(game("final", null, 100), "away")).toBe(false);
+  });
+});
+
+describe("formatMatchup", () => {
+  it.each(["BOS @ NYK", "BOS vs. NYK", "BOS vs NYK"])("normalizes %s to the requested matchup label", (matchup) => {
+    expect(formatMatchup(matchup)).toBe("BOS vs NYK");
   });
 });

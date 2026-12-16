@@ -34,41 +34,41 @@
   align-items: start;
 }
 
-.team-recent-games .game-card {
+.team-game-list .game-card {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   padding: 12px;
 }
 
-.team-recent-games .game-card-head {
+.team-game-list .game-card-head {
   gap: 8px;
   font-size: 0.82rem;
 }
 
-.team-recent-games .game-matchup {
+.team-game-list .game-matchup {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 8px;
 }
 
-.team-recent-games .game-team {
+.team-game-list .game-team {
   gap: 6px;
   font-size: 0.86rem;
   white-space: nowrap;
 }
 
-.team-recent-games .mini-logo {
+.team-game-list .mini-logo {
   width: 22px;
   height: 22px;
 }
 
-.team-recent-games .game-card-score {
+.team-game-list .game-card-score {
   font-size: 0.9rem;
 }
 
-.team-recent-games .game-card-meta {
+.team-game-list .game-card-meta {
   padding-top: 7px;
   font-size: 0.76rem;
 }
@@ -139,26 +139,26 @@
 }
 
 @media (max-width: 420px) {
-  .team-recent-games .game-card {
+  .team-game-list .game-card {
     gap: 7px;
     padding: 10px;
   }
 
-  .team-recent-games .game-matchup {
+  .team-game-list .game-matchup {
     gap: 5px;
   }
 
-  .team-recent-games .game-team {
+  .team-game-list .game-team {
     gap: 4px;
     font-size: 0.78rem;
   }
 
-  .team-recent-games .mini-logo {
+  .team-game-list .mini-logo {
     width: 20px;
     height: 20px;
   }
 
-  .team-recent-games .game-card-score {
+  .team-game-list .game-card-score {
     font-size: 0.82rem;
   }
 }

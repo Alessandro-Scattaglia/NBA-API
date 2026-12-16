@@ -68,23 +68,23 @@ export function HomePage() {
       <DataStamp updatedAt={homeQuery.data.meta.updatedAt} stale={homeQuery.data.meta.stale} />
       {data.featuredGame ? (
         <SurfaceCard title="Partita in evidenza" subtitle="La sfida piu` rilevante del momento">
-          <Link to={`/games/${data.featuredGame.gameId}`} className="entity-card">
-            <div className="entity-meta">
+          <Link to={`/games/${data.featuredGame.gameId}`} className="game-card home-featured-game">
+            <div className="game-card-head">
               <span>
                 {data.featuredGame.status === "scheduled"
                   ? formatDate(data.featuredGame.dateTimeUtc)
                   : formatGameDateLabel(data.featuredGame)}
               </span>
-              <span>{formatGameStatusText(data.featuredGame)}</span>
+              <span className="home-featured-game-status">{formatGameStatusText(data.featuredGame)}</span>
             </div>
             <div className="game-matchup">
               <div className="game-team">
                 <NbaImage src={data.featuredGame.awayTeam.logo} alt="" className="mini-logo" />
-                <strong>{data.featuredGame.awayTeam.name}</strong>
+                <strong title={data.featuredGame.awayTeam.name}>{data.featuredGame.awayTeam.name}</strong>
               </div>
               <strong className="game-score-pair"><GameScore game={data.featuredGame} /></strong>
               <div className="game-team game-team-right">
-                <strong>{data.featuredGame.homeTeam.name}</strong>
+                <strong title={data.featuredGame.homeTeam.name}>{data.featuredGame.homeTeam.name}</strong>
                 <NbaImage src={data.featuredGame.homeTeam.logo} alt="" className="mini-logo" />
               </div>
             </div>

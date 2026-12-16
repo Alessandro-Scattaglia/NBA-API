@@ -316,7 +316,7 @@ export function formatDraft(draft: string | null | undefined) {
 }
 
 export function formatMatchup(matchup: string) {
-  return matchup.replace(/\s+vs\.\s+/i, " contro ").replace(/\s+@\s+/i, " a ");
+  return matchup.replace(/\s+(?:vs\.?|@)\s+/i, " vs ");
 }
 
 export function formatGameStatusText(game: Pick<GameSummary, "status" | "statusText" | "dateTimeUtc" | "clock">) {
