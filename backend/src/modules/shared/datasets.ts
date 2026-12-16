@@ -1419,6 +1419,36 @@ export async function loadScheduleSnapshotGames(deps: ServiceDeps, forceRefresh 
   return forceRefresh ? getCache(deps).refresh(key, TTL.calendar, loader, (games) => games.length > 0) : getCache(deps).getOrLoad(key, TTL.calendar, loader, true, (games) => games.length > 0);
 }
 
+/**
+ * Full-season schedule for one team from ESPN (single request, ~40 KB).
+ * The NBA Stats schedule snapshot used elsewhere regularly exceeds the
+ * 6s provider timeout (plus retry), which left team detail pages with
+ * zero recent/upcoming games; this is the reliable per-team source.
+ */
+export async function loadEspnTeamScheduleGames(deps: ServiceDeps, teamId: number) {
+  if (!deps.client.getEspnTeamSchedule) {
+    return [];
+  }
+  const key = `espn-team-schedule:v1:${getCurrentSeason()}:${teamId}`;
+  try {
+    const state = await withTimeout(
+      getCache(deps).getOrLoad(
+        key,
+        TTL.calendar,
+        async () => mapEspnScoreboardGames(await deps.client.getEspnTeamSchedule!(teamId)),
+        true,
+        (games) => games.length > 0
+      ),
+      8_000,
+      "ESPN team schedule"
+    );
+    return state.value;
+  } catch (error) {
+    console.warn("[teams] ESPN team schedule unavailable", error instanceof Error ? error.message : error);
+    return [];
+  }
+}
+
 export async function loadRecentGames(deps: ServiceDeps, days = 45) {
   if (!deps.client.getGamesSchedule) {
     return [];

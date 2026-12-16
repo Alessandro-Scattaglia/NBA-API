@@ -550,7 +550,9 @@ export function createNbaApiClient(fetchImpl: FetchImpl = fetch, runtimeEnv = cr
       const url = buildUrl(
         "https://site.api.espn.com/apis/site/v2/sports/basketball/nba",
         `teams/${team[1]}/schedule`,
-        { limit: 20 }
+        // ESPN returns events from the season start: a small limit would
+        // only contain October games, never the recent/upcoming ones.
+        { limit: 100 }
       );
       return requestJson(fetchImpl, url, DEFAULT_HEADERS, runtimeEnv);
     }
