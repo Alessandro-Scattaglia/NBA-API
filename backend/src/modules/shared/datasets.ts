@@ -762,6 +762,42 @@ function getCache(deps: ServiceDeps) {
   return deps.cache ?? cache;
 }
 
+
+export function isMissingStandingForm(row: StandingsRow) {
+  return row.lastTen === "--" || row.streak === "--";
+}
+
+/** Fill missing streak/lastTen from completed games; never overwrite valid values. */
+export function fillStandingsFormFromGames(rows: StandingsRow[], games: GameSummary[]) {
+  const formByTeam = buildScheduleFormByTeam(games);
+  for (const row of rows) {
+    const form = formByTeam.get(row.teamId);
+    if (!form) continue;
+    if (row.lastTen === "--" && form.lastTen !== "--") row.lastTen = form.lastTen;
+    if (row.streak === "--" && form.streak !== "--") row.streak = form.streak;
+  }
+  return rows;
+}
+
+/**
+ * Carry form/home/away over from the previous snapshot only when the team's
+ * record is unchanged, so a valid value is never replaced by "--" and stale
+ * form is never attached to a newer record.
+ */
+export function mergePreviousStandingsForm(rows: StandingsRow[], previous: StandingsRow[] | undefined) {
+  if (!previous?.length) return rows;
+  const previousByTeam = new Map(previous.map((row) => [row.teamId, row]));
+  for (const row of rows) {
+    const prev = previousByTeam.get(row.teamId);
+    if (!prev || prev.wins !== row.wins || prev.losses !== row.losses) continue;
+    if (row.lastTen === "--" && prev.lastTen !== "--") row.lastTen = prev.lastTen;
+    if (row.streak === "--" && prev.streak !== "--") row.streak = prev.streak;
+    if (row.homeRecord === "--" && prev.homeRecord !== "--") row.homeRecord = prev.homeRecord;
+    if (row.awayRecord === "--" && prev.awayRecord !== "--") row.awayRecord = prev.awayRecord;
+  }
+  return rows;
+}
+
 export async function loadStandings(deps: ServiceDeps, forceRefresh = false) {
   const key = `standings-dataset:v6-${getCurrentSeason()}-espn-fallback`;
   const loader = async () => {
@@ -792,22 +828,38 @@ export async function loadStandings(deps: ServiceDeps, forceRefresh = false) {
       if (mappedRows.length === TEAM_DIRECTORY.length &&
         new Set(mappedRows.map((row) => row.teamId)).size === TEAM_DIRECTORY.length &&
         mappedRows.some((row) => row.gamesPlayed > 0)) {
-        const missingForm = mappedRows.some((row) => row.lastTen === "--" || row.streak === "--");
-        if (missingForm) {
+        if (mappedRows.some(isMissingStandingForm)) {
+          // The primary standings source often omits L10/streak. Derive form
+          // from completed games: first the schedule snapshot, then recent
+          // ESPN results. Cron refreshes get a realistic timeout; the old
+          // code gave up after ~7s and published "--" for every team,
+          // overwriting the previous complete snapshot in KV.
+          const formTimeoutMs = forceRefresh ? 25_000 : STANDINGS_LOAD_TIMEOUT_MS;
           try {
             const scheduleState = await withTimeout(
               loadScheduleSnapshotGames(deps),
-              STANDINGS_LOAD_TIMEOUT_MS,
+              formTimeoutMs,
               "standings form"
             );
-            const scheduleRowsByTeam = buildScheduleFormByTeam(scheduleState.value);
-            for (const row of mappedRows) {
-              const form = scheduleRowsByTeam.get(row.teamId);
-              if (row.lastTen === "--") row.lastTen = form?.lastTen ?? row.lastTen;
-              if (row.streak === "--") row.streak = form?.streak ?? row.streak;
-            }
+            fillStandingsFormFromGames(mappedRows, scheduleState.value);
           } catch (error) {
-            console.warn("[standings] Optional form unavailable", error instanceof Error ? error.message : error);
+            console.warn("[standings] Schedule form unavailable", error instanceof Error ? error.message : error);
+          }
+          if (mappedRows.some(isMissingStandingForm)) {
+            try {
+              const recentGames = await withTimeout(loadRecentGames(deps, 45), formTimeoutMs, "standings recent form");
+              fillStandingsFormFromGames(mappedRows, recentGames);
+            } catch (error) {
+              console.warn("[standings] Recent-games form unavailable", error instanceof Error ? error.message : error);
+            }
+          }
+          const previous = await getCache(deps).getCached<StandingsRow[]>(key).catch(() => null);
+          mergePreviousStandingsForm(mappedRows, previous?.value);
+          const previousHadForm = previous?.value.some((row) => !isMissingStandingForm(row)) ?? false;
+          if (previousHadForm && mappedRows.every(isMissingStandingForm)) {
+            // Refuse to replace a complete snapshot with a form-less one;
+            // callers keep serving the previous snapshot as stale.
+            throw new Error("Standings regeneration lost streak/lastTen for every team; keeping previous snapshot.");
           }
         }
 
@@ -816,6 +868,7 @@ export async function loadStandings(deps: ServiceDeps, forceRefresh = false) {
         );
       }
     } catch (error) {
+      if (error instanceof Error && error.message.includes("keeping previous snapshot")) throw error;
       console.warn("[standings] Stats unavailable", error instanceof Error ? error.message : error);
     }
 
@@ -1408,129 +1461,229 @@ export async function loadRecentGames(deps: ServiceDeps, days = 45) {
   }
 }
 
+export interface CalendarChunk { from: string; to: string }
+
+/** Split a range into calendar-month chunks (ESPN is queried day by day). */
+export function splitRangeIntoMonthlyChunks(from: string, to: string): CalendarChunk[] {
+  const chunks: CalendarChunk[] = [];
+  let cursor = from;
+  while (cursor <= to) {
+    const [year, month] = cursor.split("-").map(Number);
+    const monthEnd = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+    const chunkTo = monthEnd < to ? monthEnd : to;
+    chunks.push({ from: cursor, to: chunkTo });
+    cursor = addCalendarDays(chunkTo, 1);
+  }
+  return chunks;
+}
+
+function rangeDayCount(from: string, to: string) {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000) + 1;
+}
+
+function mergeCalendarGames(espnGames: GameSummary[], cdnGames: GameSummary[], liveGames: GameSummary[] | null, range: CalendarChunk) {
+  const buildMergeKey = (game: GameSummary) => {
+    const teamIds = [game.homeTeam.teamId, game.awayTeam.teamId].filter((id) => id > 0).sort((a, b) => a - b);
+    const codes = [game.homeTeam.code, game.awayTeam.code].filter(Boolean).sort();
+    return `${getCalendarDate(game.dateTimeUtc)}:${teamIds.join(":") || codes.join(":")}`;
+  };
+  const mergeGameData = (primary: GameSummary, secondary: GameSummary): GameSummary => {
+    const statusRank = { scheduled: 0, live: 1, final: 2 } as const;
+    const useSecondaryStatus = statusRank[secondary.status] > statusRank[primary.status];
+    const primaryHasScores = primary.homeTeam.score !== null && primary.awayTeam.score !== null;
+    const secondaryHasScores = secondary.homeTeam.score !== null && secondary.awayTeam.score !== null;
+    const useSecondaryScores =
+      secondaryHasScores &&
+      (secondary.status === "final" ||
+        !primaryHasScores ||
+        statusRank[secondary.status] >= statusRank[primary.status]);
+    return {
+      ...primary,
+      status: useSecondaryStatus ? secondary.status : primary.status,
+      statusText: useSecondaryStatus ? secondary.statusText : primary.statusText,
+      clock: useSecondaryScores ? secondary.clock : primary.clock ?? secondary.clock,
+      period: useSecondaryScores ? secondary.period : primary.period ?? secondary.period,
+      homeTeam: {
+        ...primary.homeTeam,
+        score: useSecondaryScores ? secondary.homeTeam.score : primary.homeTeam.score ?? secondary.homeTeam.score,
+        record: primary.homeTeam.record ?? secondary.homeTeam.record
+      },
+      awayTeam: {
+        ...primary.awayTeam,
+        score: useSecondaryScores ? secondary.awayTeam.score : primary.awayTeam.score ?? secondary.awayTeam.score,
+        record: primary.awayTeam.record ?? secondary.awayTeam.record
+      }
+    };
+  };
+  const mergedByKey = new Map<string, GameSummary>();
+  for (const game of espnGames) mergedByKey.set(buildMergeKey(game), game);
+  for (const game of cdnGames) {
+    const key = buildMergeKey(game);
+    const current = mergedByKey.get(key);
+    mergedByKey.set(key, current ? mergeGameData(current, game) : game);
+  }
+  for (const game of liveGames ?? []) {
+    const key = buildMergeKey(game);
+    const current = mergedByKey.get(key);
+    mergedByKey.set(key, current ? mergeGameData(current, game) : game);
+  }
+  return Array.from(mergedByKey.values())
+    .filter((game) => {
+      const date = getCalendarDate(game.dateTimeUtc);
+      return date >= range.from && date <= range.to;
+    })
+    .sort((left, right) => left.dateTimeUtc.localeCompare(right.dateTimeUtc));
+}
+
+async function loadEspnGamesForRange(deps: ServiceDeps, range: CalendarChunk) {
+  let response: { data?: unknown[] };
+  if (range.from === range.to && deps.client.getEspnScoreboardByDate) {
+    // An Italian day can contain late US-Eastern games from the previous
+    // provider date, so query both adjacent American dates.
+    const [previous, current] = await Promise.all([
+      deps.client.getEspnScoreboardByDate(addCalendarDays(range.from, -1)),
+      deps.client.getEspnScoreboardByDate(range.from)
+    ]);
+    response = {
+      data: [
+        ...(((previous as { events?: unknown[] }).events) ?? []),
+        ...(((current as { events?: unknown[] }).events) ?? [])
+      ]
+    };
+  } else {
+    response = (await deps.client.getGamesSchedule(range.from, range.to)) as { data?: unknown[] };
+  }
+  return mapEspnScoreboardGames({ events: response.data ?? [] }).filter((game) => {
+    const date = getCalendarDate(game.dateTimeUtc);
+    return date >= range.from && date <= range.to;
+  });
+}
+
+function espnChunkKey(chunk: CalendarChunk) {
+  return `espn-calendar:v2:${chunk.from}:${chunk.to}`;
+}
+
+function espnChunkTtlMs(chunk: CalendarChunk) {
+  const today = getItalianDate();
+  if (chunk.to < today) return 7 * 24 * 60 * 60_000; // past month: results are final
+  if (chunk.from > today) return 24 * 60 * 60_000; // future month: schedule rarely changes
+  return TTL.calendar; // current month
+}
+
 export async function loadCalendarRange(deps: ServiceDeps, from?: string, to?: string, forceRefresh = false) {
   const range = clampToSeason(from, to);
   const key = `calendar:v8:${range.from}:${range.to}`;
-  const isCurrentDay = range.from <= getItalianDate() && range.to >= getItalianDate();
+  const today = getItalianDate();
+  const isCurrentDay = range.from <= today && range.to >= today;
   const providerTimeoutMs = Math.min(deps.runtimeEnv?.requestTimeoutMs ?? 6_000, 2_000);
   const ttl = isCurrentDay ? TTL.live : TTL.calendar;
+  // A season range queried day-by-day on ESPN is ~304 subrequests: it can
+  // never finish inside the 2s interactive timeout nor the Workers
+  // subrequest budget, which is why the full calendar stayed 503 and the
+  // 6h cron never regenerated it. Large ranges therefore use the single
+  // schedule-snapshot request as the base and overlay monthly ESPN chunks
+  // cached in KV; the cron refreshes one chunk per run.
+  const isLargeRange = rangeDayCount(range.from, range.to) > 31;
 
   const loader = async () => {
-    const loadEspnGames = async () => {
-      let response: { data?: unknown[] };
-      if (range.from === range.to && deps.client.getEspnScoreboardByDate) {
-        // An Italian day can contain late US-Eastern games from the previous
-        // provider date, so query both adjacent American dates.
-        const [previous, current] = await Promise.all([
-          deps.client.getEspnScoreboardByDate(addCalendarDays(range.from, -1)),
-          deps.client.getEspnScoreboardByDate(range.from)
-        ]);
-        response = {
-          data: [
-            ...(((previous as { events?: unknown[] }).events) ?? []),
-            ...(((current as { events?: unknown[] }).events) ?? [])
-          ]
-        };
+    let espnGames: GameSummary[] = [];
+    let espnPartial = false;
+    let espnFailed = false;
+
+    if (!isLargeRange) {
+      const espnKey = espnChunkKey(range);
+      const espnRequest = forceRefresh
+        ? getCache(deps).refresh(espnKey, ttl, () => loadEspnGamesForRange(deps, range), () => true)
+        : getCache(deps).getOrLoad(espnKey, ttl, () => loadEspnGamesForRange(deps, range), true, () => true);
+      const espnResult = await Promise.allSettled([
+        forceRefresh ? espnRequest : withTimeout(espnRequest, providerTimeoutMs, "ESPN calendar")
+      ]).then(([result]) => result);
+      if (espnResult.status === "fulfilled") {
+        espnGames = espnResult.value.value;
+        espnPartial = espnResult.value.stale;
       } else {
-        response = (await deps.client.getGamesSchedule(range.from, range.to)) as { data?: unknown[] };
+        espnFailed = true;
+        console.warn("[calendar] ESPN unavailable", espnResult.reason instanceof Error ? espnResult.reason.message : espnResult.reason);
       }
-      return mapEspnScoreboardGames({ events: response.data ?? [] }).filter((game) => {
-        const date = getCalendarDate(game.dateTimeUtc);
-        return date >= range.from && date <= range.to;
-      });
-    };
-    const espnKey = `espn-calendar:v2:${range.from}:${range.to}`;
-    const espnRequest = forceRefresh
-      ? getCache(deps).refresh(espnKey, ttl, loadEspnGames, () => true, undefined, false)
-      : getCache(deps).getOrLoad(espnKey, ttl, loadEspnGames, true, () => true, undefined, false);
-    const [espnResult, cdnResult, liveResult] = await Promise.allSettled([
-      forceRefresh ? espnRequest : withTimeout(espnRequest, providerTimeoutMs, "ESPN calendar"),
-      forceRefresh
-        ? loadScheduleSnapshotGames(deps, true)
-        : withTimeout(loadScheduleSnapshotGames(deps), providerTimeoutMs, "NBA calendar enrichment"),
+    } else {
+      const chunks = splitRangeIntoMonthlyChunks(range.from, range.to);
+      const cachedChunks = await Promise.all(
+        chunks.map(async (chunk) => ({ chunk, state: await getCache(deps).getCached<GameSummary[]>(espnChunkKey(chunk)).catch(() => null) }))
+      );
+      if (forceRefresh) {
+        // Refresh at most one monthly chunk per invocation (~31 ESPN
+        // subrequests): current month first, then missing, then stale.
+        const priority = (entry: (typeof cachedChunks)[number]) => {
+          const isCurrent = entry.chunk.from <= today && entry.chunk.to >= today;
+          if (isCurrent && (!entry.state || entry.state.stale)) return 0;
+          if (!entry.state) return 1;
+          if (entry.state.stale) return 2;
+          return 3;
+        };
+        const target = [...cachedChunks].sort((a, b) => priority(a) - priority(b) || a.chunk.from.localeCompare(b.chunk.from))[0];
+        if (target && priority(target) < 3) {
+          try {
+            const refreshed = await getCache(deps).refresh(
+              espnChunkKey(target.chunk),
+              espnChunkTtlMs(target.chunk),
+              () => loadEspnGamesForRange(deps, target.chunk),
+              () => true
+            );
+            target.state = { value: refreshed.value, updatedAt: refreshed.updatedAt, stale: false };
+          } catch (error) {
+            console.warn("[calendar] ESPN chunk refresh failed", target.chunk, error instanceof Error ? error.message : error);
+          }
+        }
+      }
+      let anyChunkAvailable = false;
+      for (const { state } of cachedChunks) {
+        if (state) {
+          anyChunkAvailable = true;
+          espnGames.push(...state.value);
+          if (state.stale) espnPartial = true;
+        } else {
+          espnPartial = true;
+        }
+      }
+      espnFailed = !anyChunkAvailable;
+    }
+
+    const cdnTimeoutMs = forceRefresh ? 25_000 : isLargeRange ? 10_000 : providerTimeoutMs;
+    const [cdnResult, liveResult] = await Promise.allSettled([
+      withTimeout(loadScheduleSnapshotGames(deps, forceRefresh), cdnTimeoutMs, "NBA calendar enrichment"),
       isCurrentDay
         ? forceRefresh
           ? loadTodayGames(deps, true)
           : withTimeout(fetchTodayGamesFromProvider(deps), providerTimeoutMs, "NBA live scoreboard")
         : Promise.resolve(null)
     ]);
-    const espnGames = espnResult.status === "fulfilled" ? espnResult.value.value : [];
     const cdnGames = cdnResult.status === "fulfilled"
       ? cdnResult.value.value.filter((game) => {
         const date = getCalendarDate(game.dateTimeUtc);
         return date >= range.from && date <= range.to;
       })
       : [];
-    for (const [index, result] of [espnResult, cdnResult, liveResult].entries()) {
-      if (result.status === "rejected") {
-        console.warn(`[calendar] ${["ESPN", "NBA CDN schedule", "NBA live scoreboard"][index]} unavailable`,
-          result.reason instanceof Error ? result.reason.message : result.reason);
-      }
+    if (cdnResult.status === "rejected") {
+      console.warn("[calendar] NBA CDN schedule unavailable",
+        cdnResult.reason instanceof Error ? cdnResult.reason.message : cdnResult.reason);
     }
-    if (espnResult.status === "rejected" && cdnResult.status === "rejected") {
+    if (liveResult.status === "rejected") {
+      console.warn("[calendar] NBA live scoreboard unavailable",
+        liveResult.reason instanceof Error ? liveResult.reason.message : liveResult.reason);
+    }
+    if (espnFailed && cdnResult.status === "rejected") {
       throw new Error("All calendar sources failed.");
     }
 
-    const buildMergeKey = (game: GameSummary) => {
-      const teamIds = [game.homeTeam.teamId, game.awayTeam.teamId].filter((id) => id > 0).sort((a, b) => a - b);
-      const codes = [game.homeTeam.code, game.awayTeam.code].filter(Boolean).sort();
-      return `${getCalendarDate(game.dateTimeUtc)}:${teamIds.join(":") || codes.join(":")}`;
-    };
-    const mergeGameData = (primary: GameSummary, secondary: GameSummary): GameSummary => {
-      const statusRank = { scheduled: 0, live: 1, final: 2 } as const;
-      const secondaryIsMoreAdvanced = statusRank[secondary.status] > statusRank[primary.status];
-      const useSecondaryStatus = secondaryIsMoreAdvanced;
-      const primaryHasScores = primary.homeTeam.score !== null && primary.awayTeam.score !== null;
-      const secondaryHasScores = secondary.homeTeam.score !== null && secondary.awayTeam.score !== null;
-      const useSecondaryScores =
-        secondaryHasScores &&
-        (secondary.status === "final" ||
-          !primaryHasScores ||
-          statusRank[secondary.status] >= statusRank[primary.status]);
-
-      return {
-        ...primary,
-        status: useSecondaryStatus ? secondary.status : primary.status,
-        statusText: useSecondaryStatus ? secondary.statusText : primary.statusText,
-        clock: useSecondaryScores ? secondary.clock : primary.clock ?? secondary.clock,
-        period: useSecondaryScores ? secondary.period : primary.period ?? secondary.period,
-        homeTeam: {
-          ...primary.homeTeam,
-          score: useSecondaryScores ? secondary.homeTeam.score : primary.homeTeam.score ?? secondary.homeTeam.score,
-          record: primary.homeTeam.record ?? secondary.homeTeam.record
-        },
-        awayTeam: {
-          ...primary.awayTeam,
-          score: useSecondaryScores ? secondary.awayTeam.score : primary.awayTeam.score ?? secondary.awayTeam.score,
-          record: primary.awayTeam.record ?? secondary.awayTeam.record
-        }
-      };
-    };
-    const espnByKey = new Map(espnGames.map((game) => [buildMergeKey(game), game]));
-    const mergedByKey = new Map<string, GameSummary>();
-    for (const game of espnGames) mergedByKey.set(buildMergeKey(game), game);
-    for (const game of cdnGames) {
-      const key = buildMergeKey(game);
-      mergedByKey.set(key, espnByKey.has(key) ? mergeGameData(espnByKey.get(key)!, game) : game);
-    }
-    if (liveResult.status === "fulfilled" && liveResult.value) {
-      for (const game of liveResult.value.value) {
-        const key = buildMergeKey(game);
-        const current = mergedByKey.get(key);
-        mergedByKey.set(key, current ? mergeGameData(current, game) : game);
-      }
-    }
-
-    const merged = Array.from(mergedByKey.values()).filter((game) => {
-      const date = getCalendarDate(game.dateTimeUtc);
-      return date >= range.from && date <= range.to;
-    });
-
     return {
-      games: merged.sort((left, right) => left.dateTimeUtc.localeCompare(right.dateTimeUtc)),
-      partial: espnResult.status === "rejected" || cdnResult.status === "rejected" ||
+      games: mergeCalendarGames(
+        espnGames,
+        cdnGames,
+        liveResult.status === "fulfilled" ? liveResult.value?.value ?? null : null,
+        range
+      ),
+      partial: espnPartial || espnFailed || cdnResult.status === "rejected" ||
         liveResult.status === "rejected" ||
-        (espnResult.status === "fulfilled" && espnResult.value.stale) ||
         (cdnResult.status === "fulfilled" && cdnResult.value.stale) ||
         (liveResult.status === "fulfilled" && Boolean(liveResult.value?.stale))
     };
