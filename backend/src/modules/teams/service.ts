@@ -4,7 +4,7 @@ import { getCurrentSeason, TTL } from "../../config/season.js";
 import { cache } from "../../cache/memoryCache.js";
 import { getTeamIdentity, getTeamIdentityByCode } from "../../config/teams.js";
 import { buildPlayerHeadshotUrl } from "../../utils/assets.js";
-import { loadPlayerCatalog, loadRecentGames, loadScheduleSnapshotGames, loadStandings, loadTeamStats, splitByConference } from "../shared/datasets.js";
+import { loadEspnTeamScheduleGames, loadPlayerCatalog, loadRecentGames, loadScheduleSnapshotGames, loadStandings, loadTeamStats, splitByConference } from "../shared/datasets.js";
 import { toEnvelope } from "../shared/envelope.js";
 import type { ServiceDeps } from "../shared/types.js";
 
@@ -120,11 +120,38 @@ function buildRecentGamesFromSchedule(teamId: number, scheduleGames: GameSummary
 }
 
 function buildUpcomingGamesFromSchedule(teamId: number, scheduleGames: GameSummary[]) {
+  const now = Date.now();
+
   return scheduleGames
-    .filter((game) => game.status === "scheduled")
+    .filter((game) => game.status === "scheduled" && Date.parse(game.dateTimeUtc) >= now)
     .filter((game) => game.homeTeam.teamId === teamId || game.awayTeam.teamId === teamId)
     .sort((left, right) => Date.parse(left.dateTimeUtc) - Date.parse(right.dateTimeUtc))
     .slice(0, 5);
+}
+
+/**
+ * Pick the last 5 finals and next 5 scheduled games for a team from any
+ * mix of schedule sources (NBA snapshot, ESPN team schedule, game log).
+ * Sources use different game ids for the same match, so deduplication
+ * keys on the canonical id (date + teams) when available.
+ */
+export function selectTeamGames(teamId: number, sources: GameSummary[][]) {
+  const byKey = new Map<string, GameSummary>();
+  for (const games of sources) {
+    for (const game of games) {
+      if (game.homeTeam.teamId !== teamId && game.awayTeam.teamId !== teamId) continue;
+      const key = game.canonicalId ?? game.gameId;
+      const current = byKey.get(key);
+      if (!current || (hasReliableFinalScore(game) && !hasReliableFinalScore(current))) {
+        byKey.set(key, game);
+      }
+    }
+  }
+  const all = Array.from(byKey.values());
+  return {
+    recentGames: buildRecentGamesFromSchedule(teamId, all),
+    upcomingGames: buildUpcomingGamesFromSchedule(teamId, all)
+  };
 }
 
 export function mergeUniqueRecentGames(primary: GameSummary[], fallback: GameSummary[]) {
@@ -218,11 +245,13 @@ export function createTeamsService(deps: ServiceDeps) {
     },
 
     async getTeamDetail(teamId: number): Promise<ApiEnvelope<TeamDetail>> {
-      const state = await (deps.cache ?? cache).getOrLoad(`team-detail:v3:${getCurrentSeason()}:${teamId}`, TTL.profile, async () => {
-        const [standingsResult, teamStatsResult, scheduleResult, teamInfoResult, rosterResult, teamGameLogResult] = await Promise.allSettled([
+      // v4: v3 entries were cached with empty recent/upcoming games.
+      const state = await (deps.cache ?? cache).getOrLoad(`team-detail:v4:${getCurrentSeason()}:${teamId}`, TTL.profile, async () => {
+        const [standingsResult, teamStatsResult, scheduleResult, espnScheduleGames, teamInfoResult, rosterResult, teamGameLogResult] = await Promise.allSettled([
           loadStandings(deps),
           loadTeamStats(deps),
           loadScheduleSnapshotGames(deps),
+          loadEspnTeamScheduleGames(deps, teamId),
           deps.client.getTeamInfoCommon(teamId),
           deps.client.getCommonTeamRoster(teamId),
           deps.client.getTeamGameLog(teamId)
@@ -278,10 +307,15 @@ export function createTeamsService(deps: ServiceDeps) {
             console.warn("[teams] roster catalog fallback unavailable", error instanceof Error ? error.message : error);
           }
         }
-        const scheduleGames = scheduleResult.status === "fulfilled"
-          ? scheduleResult.value.value
-          : await loadRecentGames(deps);
-        const scheduleByGameId = new Map(scheduleGames.map((game) => [game.gameId, game]));
+        // The NBA Stats schedule snapshot regularly times out, and the old
+        // fallback (recent ESPN games only) could never produce upcoming
+        // games: merge every reachable source instead of picking one.
+        const espnGames = espnScheduleGames.status === "fulfilled" ? espnScheduleGames.value : [];
+        let scheduleGames = scheduleResult.status === "fulfilled" ? scheduleResult.value.value : [];
+        if (scheduleGames.length === 0 && espnGames.length === 0) {
+          scheduleGames = await loadRecentGames(deps);
+        }
+        const scheduleByGameId = new Map([...scheduleGames, ...espnGames].map((game) => [game.gameId, game]));
         const recentRows = [
           ...(teamGameLogResult.status === "fulfilled" ? mapStatsRows<StatsRow>(teamGameLogResult.value) : [])
         ].sort((a, b) => {
@@ -289,10 +323,12 @@ export function createTeamsService(deps: ServiceDeps) {
           const dateB = new Date(String(b.GAME_DATE ?? 0)).getTime();
           return dateB - dateA;
         });
-        const recentGamesFromSchedule = buildRecentGamesFromSchedule(teamId, scheduleGames);
         const recentGamesFromLog = mapRecentGames(teamId, recentRows, scheduleByGameId);
-        const recentGames = mergeUniqueRecentGames(recentGamesFromSchedule, recentGamesFromLog);
-        const upcomingGames = buildUpcomingGamesFromSchedule(teamId, scheduleGames);
+        const { recentGames, upcomingGames } = selectTeamGames(teamId, [
+          scheduleGames,
+          espnGames,
+          recentGamesFromLog
+        ]);
 
         return {
           ...base,
@@ -309,6 +345,7 @@ export function createTeamsService(deps: ServiceDeps) {
       return toEnvelope(state.value, state.updatedAt, state.stale, [
         "stats.nba.com/leaguestandings",
         "cdn.nba.com/static/json/staticData/scheduleLeagueV2_1.json",
+        "site.api.espn.com team schedule",
         "stats.nba.com/teaminfocommon",
         "stats.nba.com/commonteamroster",
         "stats.nba.com/teamgamelog",
