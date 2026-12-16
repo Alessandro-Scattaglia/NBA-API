@@ -3,7 +3,7 @@ import { MemoryCache } from "../../cache/memoryCache.js";
 import { createNbaApiClient } from "../../nba-client/client.js";
 import { TEAM_DIRECTORY } from "../../config/teams.js";
 import type { GameSummary } from "../../types/dto/index.js";
-import { buildScheduleFormByTeam, buildStandingsFromScheduleSnapshot, loadStandings } from "./datasets.js";
+import { buildScheduleFormByTeam, buildStandingsFromScheduleSnapshot, fillStandingsFormFromGames, loadStandings, mergePreviousStandingsForm } from "./datasets.js";
 
 function game(
   index: number,
@@ -70,12 +70,13 @@ describe("standings schedule fallback", () => {
     });
     vi.spyOn(client, "getPlayoffPicture").mockRejectedValue(new Error("unavailable"));
     vi.spyOn(client, "getScheduleSnapshot").mockRejectedValue(new Error("unavailable"));
-    const games = vi.spyOn(client, "getGamesSchedule");
+    const games = vi.spyOn(client, "getGamesSchedule").mockRejectedValue(new Error("unavailable"));
     const state = await loadStandings({ client, cache: new MemoryCache() });
     expect(state.value).toHaveLength(30);
     expect(state.value.every((row) => row.wins === 10 && row.losses === 5)).toBe(true);
     expect(client.getScheduleSnapshot).toHaveBeenCalledTimes(1);
-    expect(games).not.toHaveBeenCalled();
+    // Recent-results form enrichment is attempted before publishing "--".
+    expect(games).toHaveBeenCalledTimes(1);
   });
 
   it("calculates records and ignores postponed games as played", () => {
@@ -176,5 +177,79 @@ describe("standings schedule fallback", () => {
     expect(rows?.find((row) => row.teamId === second.teamId)).toMatchObject({
       wins: 1, losses: 1, gamesPlayed: 2
     });
+  });
+});
+
+describe("standings form regeneration", () => {
+  const standingsResponse = (wins: number, losses: number) => ({
+    resultSets: [{ headers: ["TEAM_ID", "WINS", "LOSSES", "PlayoffRank"], rowSet:
+      TEAM_DIRECTORY.map((team, index) => [team.teamId, wins, losses, index % 15 + 1]) }]
+  });
+  const previousRows = (wins: number, losses: number) => TEAM_DIRECTORY.map((team, index) => ({
+    ...team, seed: index % 15 + 1, wins, losses, gamesPlayed: wins + losses,
+    remainingGames: 82 - wins - losses, winPct: wins / (wins + losses), gamesBehind: 0,
+    conferenceRank: index % 15 + 1, divisionRank: 1, homeRecord: "6-2", awayRecord: "4-3",
+    lastTen: "7-3", streak: "W3", playoffStatus: "playoff" as const,
+    clinchedPlayoff: false, clinchedDivision: false, clinchedConference: false
+  }));
+
+  it("derives streak/lastTen from recent results when the snapshot source fails", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-16T12:00:00Z"));
+    try {
+      const client = createNbaApiClient();
+      vi.spyOn(client, "getLeagueStandings").mockResolvedValue(standingsResponse(10, 5));
+      vi.spyOn(client, "getPlayoffPicture").mockRejectedValue(new Error("unavailable"));
+      vi.spyOn(client, "getScheduleSnapshot").mockRejectedValue(new Error("unavailable"));
+      vi.spyOn(client, "getGamesSchedule").mockResolvedValue({ data: [{
+        id: "recent-1", date: "2026-12-15T20:00:00Z",
+        competitions: [{ date: "2026-12-15T20:00:00Z", competitors: [
+          { homeAway: "home", team: { abbreviation: "BOS" }, score: "110" },
+          { homeAway: "away", team: { abbreviation: "LAL" }, score: "100" }
+        ], status: { type: { state: "post", description: "Final" } } }]
+      }] });
+      const state = await loadStandings({ client, cache: new MemoryCache() });
+      const bos = state.value.find((row) => row.code === "BOS")!;
+      const lal = state.value.find((row) => row.code === "LAL")!;
+      expect(bos).toMatchObject({ streak: "W1", lastTen: "1-0" });
+      expect(lal).toMatchObject({ streak: "L1", lastTen: "0-1" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("carries previous form over only when the record is unchanged", () => {
+    const rows = previousRows(10, 5).map((row) => ({ ...row, streak: "--", lastTen: "--", homeRecord: "--" }));
+    mergePreviousStandingsForm(rows, previousRows(10, 5));
+    expect(rows.every((row) => row.streak === "W3" && row.lastTen === "7-3" && row.homeRecord === "6-2")).toBe(true);
+    const changed = previousRows(11, 5).map((row) => ({ ...row, streak: "--", lastTen: "--" }));
+    mergePreviousStandingsForm(changed, previousRows(10, 5));
+    expect(changed.every((row) => row.streak === "--")).toBe(true);
+  });
+
+  it("never overwrites a valid streak with a missing one", () => {
+    const rows = previousRows(10, 5);
+    fillStandingsFormFromGames(rows, []);
+    expect(rows.every((row) => row.streak === "W3")).toBe(true);
+  });
+
+  it("refuses to publish a form-less regeneration over a complete snapshot", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-16T12:00:00Z"));
+    try {
+      const cache = new MemoryCache();
+      const key = "standings-dataset:v6-2026-27-espn-fallback";
+      await cache.set(key, previousRows(10, 5), 0, "2026-12-16T07:08:00Z");
+      const client = createNbaApiClient();
+      vi.spyOn(client, "getLeagueStandings").mockResolvedValue(standingsResponse(11, 5));
+      vi.spyOn(client, "getPlayoffPicture").mockRejectedValue(new Error("unavailable"));
+      vi.spyOn(client, "getScheduleSnapshot").mockRejectedValue(new Error("unavailable"));
+      vi.spyOn(client, "getGamesSchedule").mockRejectedValue(new Error("unavailable"));
+      await expect(loadStandings({ client, cache }, true)).rejects.toThrow(/keeping previous snapshot/);
+      const cached = await cache.getCached<Array<{ streak: string }>>(key, false);
+      expect(cached?.value[0].streak).toBe("W3");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

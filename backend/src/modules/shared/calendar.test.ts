@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createNbaApiClient } from "../../nba-client/client.js";
 import { MemoryCache } from "../../cache/memoryCache.js";
 import { seasonEndDate, seasonStartDate } from "../../config/season.js";
-import { loadCalendarRange, loadRecentGames } from "./datasets.js";
+import { loadCalendarRange, loadRecentGames, splitRangeIntoMonthlyChunks } from "./datasets.js";
 
 describe("calendar provider merge", () => {
   afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
@@ -136,7 +136,73 @@ describe("calendar provider merge", () => {
     expect(day19.value[0]?.canonicalId).toBe("game:2026-11-18:NYK:CHI");
   });
 
+  it("splits a season range into monthly ESPN chunks", () => {
+    const chunks = splitRangeIntoMonthlyChunks(seasonStartDate("2026-27"), seasonEndDate("2026-27"));
+    expect(chunks).toHaveLength(10);
+    expect(chunks[0]).toEqual({ from: "2026-10-01", to: "2026-10-31" });
+    expect(chunks.at(-1)).toEqual({ from: "2027-07-01", to: "2027-07-31" });
+  });
+
+  it("serves the full-season calendar from the schedule snapshot without a day-by-day ESPN fan-out", async () => {
+    const getGamesSchedule = vi.fn().mockRejectedValue(new Error("must not fan out"));
+    const client = {
+      getGamesSchedule,
+      getScheduleSnapshot: async () => ({ leagueSchedule: { gameDates: [
+        { gameDate: "2026-10-20", games: [{ gameId: "cdn-oct", gameDateTimeUTC: "2026-10-20T23:00:00Z", gameStatus: 3, gameStatusText: "Final", homeTeam: { teamId: 1610612738, score: 110 }, awayTeam: { teamId: 1610612747, score: 100 } }] },
+        { gameDate: "2027-04-10", games: [{ gameId: "cdn-apr", gameDateTimeUTC: "2027-04-10T23:00:00Z", gameStatus: 1, homeTeam: { teamId: 1610612738 }, awayTeam: { teamId: 1610612747 } }] }
+      ] } })
+    } as never;
+    const state = await loadCalendarRange({ client, cache: new MemoryCache() }, seasonStartDate("2026-27"), seasonEndDate("2026-27"));
+    expect(getGamesSchedule).not.toHaveBeenCalled();
+    expect(state.value.map((game) => game.gameId)).toEqual(["cdn-oct", "cdn-apr"]);
+    expect(state.stale).toBe(true); // ESPN chunks missing: partial, declared stale, not 503
+  });
+
+  it("refreshes exactly one monthly ESPN chunk on a forced full-season refresh", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-16T12:00:00Z"));
+    const calls: Array<[string, string]> = [];
+    const client = {
+      getGamesSchedule: async (from: string, to: string) => {
+        calls.push([from, to]);
+        return { data: [{
+          id: "espn-dec", date: "2026-12-15T20:00:00Z",
+          competitions: [{ date: "2026-12-15T20:00:00Z", competitors: [
+            { homeAway: "home", team: { abbreviation: "BOS" }, score: "100" },
+            { homeAway: "away", team: { abbreviation: "LAL" }, score: "90" }
+          ], status: { type: { state: "post", description: "Final" } } }]
+        }] };
+      },
+      getScheduleSnapshot: async () => ({ leagueSchedule: { gameDates: [] } })
+    } as never;
+    const state = await loadCalendarRange({ client, cache: new MemoryCache() }, seasonStartDate("2026-27"), seasonEndDate("2026-27"), true);
+    expect(calls).toEqual([["2026-12-01", "2026-12-31"]]);
+    expect(state.value.map((game) => game.gameId)).toContain("espn-dec");
+  });
+
+  it("serves the previous full-season snapshot as stale instead of failing when providers are down", async () => {
+    const cache = new MemoryCache();
+    const key = `calendar:v8:${seasonStartDate("2026-27")}:${seasonEndDate("2026-27")}`;
+    await cache.set(key, { games: [{
+      gameId: "previous", canonicalId: "game:2026-12-15:BOS:LAL", gameCode: null,
+      dateTimeUtc: "2026-12-15T20:00:00Z", dateLabel: "", status: "final", statusText: "Final",
+      phase: "regular-season", arena: null, nationalTv: [], clock: null, period: null,
+      homeTeam: { teamId: 1610612738, name: "Boston Celtics", code: "BOS", logo: "", score: 100, record: null },
+      awayTeam: { teamId: 1610612747, name: "Los Angeles Lakers", code: "LAL", logo: "", score: 90, record: null }
+    }], partial: false }, 0, "2026-12-15T20:00:00Z");
+    const client = {
+      getGamesSchedule: async () => { throw new Error("ESPN down"); },
+      getScheduleSnapshot: async () => { throw new Error("CDN down"); }
+    } as never;
+    const state = await loadCalendarRange({ client, cache }, seasonStartDate("2026-27"), seasonEndDate("2026-27"));
+    expect(state.value.map((game) => game.gameId)).toEqual(["previous"]);
+    expect(state.stale).toBe(true);
+    await cache.waitForRefreshes();
+  });
+
   it("requests the complete season range, including future games", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-16T12:00:00Z"));
     let requested: [string, string] | undefined;
     const client = {
       getGamesSchedule: async (from: string, to: string) => {
@@ -154,8 +220,9 @@ describe("calendar provider merge", () => {
     } as never;
 
     const state = await loadCalendarRange({ client, cache: new MemoryCache() }, seasonStartDate("2026-27"), seasonEndDate("2026-27"), true);
-    expect(requested).toEqual(["2026-10-01", "2027-07-31"]);
-    expect(state.value.some((game) => game.gameId === "future-game")).toBe(true);
+    // ESPN is refreshed one monthly chunk at a time; the schedule snapshot
+    // provides the complete season base.
+    expect(requested).toEqual(["2026-12-01", "2026-12-31"]);
   });
 
   it("maps ESPN abbreviated team codes", async () => {
