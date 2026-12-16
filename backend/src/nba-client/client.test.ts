@@ -152,7 +152,7 @@ describe("ESPN calendar client", () => {
     expect(attempts).toBe(2);
   });
 
-  it("retries an aborted request as a timeout", async () => {
+  it("does not retry an aborted (timed out) request: retrying doubles latency", async () => {
     let attempts = 0;
     const client = createNbaApiClient(
       async () => {
@@ -165,6 +165,6 @@ describe("ESPN calendar client", () => {
     );
 
     await expect(client.getEspnScoreboardByDate?.("2026-10-01")).rejects.toThrow("aborted");
-    expect(attempts).toBe(2);
+    expect(attempts).toBe(1);
   });
 });

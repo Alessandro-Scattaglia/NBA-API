@@ -16,13 +16,15 @@ export function createHomeService(deps: ServiceDeps) {
       const today = getItalianDate();
       const nextWeek = addCalendarDays(today, 7);
       const timeoutMs = Math.min(deps.runtimeEnv?.requestTimeoutMs ?? 6_000, 2_000);
-      const [todayResult, standingsResult, calendarResult, playersResult] = await Promise.allSettled([
-        loadCalendarRange(deps, today, today),
+      // One calendar range: today is a subset of the week, loading both
+      // ranges queried ESPN/CDN twice with different cache keys.
+      const [standingsResult, calendarResult, playersResult] = await Promise.allSettled([
         withTimeout(loadStandings(deps), timeoutMs, "home standings"),
         loadCalendarRange(deps, today, nextWeek),
         withTimeout(loadPlayerCatalog(deps), timeoutMs, "home player leaders")
       ]);
-      for (const result of [todayResult, standingsResult, calendarResult, playersResult]) {
+      const todayResult = calendarResult;
+      for (const result of [standingsResult, calendarResult, playersResult]) {
         if (result.status === "rejected") {
           console.warn("[home] Dataset unavailable", result.reason instanceof Error ? result.reason.message : result.reason);
         }
@@ -33,7 +35,9 @@ export function createHomeService(deps: ServiceDeps) {
       const calendarState = calendarResult.status === "fulfilled" ? calendarResult.value : null;
       const playersState = playersResult.status === "fulfilled" ? playersResult.value : null;
       const split = splitByConference(standingsState?.value ?? []);
-      const todayGames = todayState?.value ?? [];
+      const todayGames = (calendarState?.value ?? []).filter(
+        (game) => getItalianDate(new Date(game.dateTimeUtc)) === today
+      );
       const upcomingGames = (calendarState?.value ?? []).filter((game) => game.status === "scheduled").slice(0, 6);
       const featuredGame = todayGames.find((game) => game.status === "live") ?? upcomingGames[0] ?? todayGames[0] ?? null;
       const homeSpotlightMode = getHomeSpotlightMode();

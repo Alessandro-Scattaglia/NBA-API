@@ -159,7 +159,7 @@ function shouldRetryRequest(error: unknown) {
   if (status !== null) {
     return status === 408 || status === 429 || status >= 500;
   }
-  return error instanceof Error && (error.name === "AbortError" || error.name === "TypeError");
+  return error instanceof Error && error.name === "TypeError";
 }
 
 function buildUrl(baseUrl: string, path: string, params?: Record<string, string | number>) {
@@ -554,7 +554,7 @@ export function createNbaApiClient(fetchImpl: FetchImpl = fetch, runtimeEnv = cr
         // only contain October games, never the recent/upcoming ones.
         { limit: 100 }
       );
-      return requestJson(fetchImpl, url, DEFAULT_HEADERS, runtimeEnv);
+      return requestJson(fetchImpl, url, DEFAULT_HEADERS, runtimeEnv, Math.max(runtimeEnv.requestTimeoutMs, 12_000));
     }
   };
 }

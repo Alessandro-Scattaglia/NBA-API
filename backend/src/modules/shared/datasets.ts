@@ -546,7 +546,7 @@ function compareFallbackStandings(left: StandingsRow, right: StandingsRow, games
   return pointDifferential(right) - pointDifferential(left);
 }
 
-function mapEspnScoreboardGames(response: unknown, phase: GamePhase = "regular-season"): GameSummary[] {
+export function mapEspnScoreboardGames(response: unknown, phase: GamePhase = "regular-season"): GameSummary[] {
   const events = (response as { events?: Array<Record<string, unknown>> }).events ?? [];
 
   return events.flatMap((event) => {
@@ -574,8 +574,15 @@ function mapEspnScoreboardGames(response: unknown, phase: GamePhase = "regular-s
     const statusDescription = String(statusType?.description ?? "").toLowerCase();
     const isFinal = statusState === "post" || statusState === "final" || Boolean(statusType?.completed) || statusDescription.includes("final");
     const readScore = (value: unknown) => {
-      if (value === undefined || value === null || value === "") return null;
-      const parsed = Number(value);
+      // Scoreboard returns score as a string ("113"); the team-schedule
+      // endpoint returns an object ({ value: 113, displayValue: "113" })
+      // and omits the key entirely for scheduled games.
+      const raw = value && typeof value === "object"
+        ? (value as { value?: unknown; displayValue?: unknown }).value
+          ?? (value as { displayValue?: unknown }).displayValue
+        : value;
+      if (raw === undefined || raw === null || raw === "") return null;
+      const parsed = Number(raw);
       return Number.isFinite(parsed) ? parsed : null;
     };
     const mapped = {
@@ -1429,7 +1436,7 @@ export async function loadEspnTeamScheduleGames(deps: ServiceDeps, teamId: numbe
   if (!deps.client.getEspnTeamSchedule) {
     return [];
   }
-  const key = `espn-team-schedule:v1:${getCurrentSeason()}:${teamId}`;
+  const key = `espn-team-schedule:v2:${getCurrentSeason()}:${teamId}`;
   try {
     const state = await withTimeout(
       getCache(deps).getOrLoad(
@@ -1439,7 +1446,7 @@ export async function loadEspnTeamScheduleGames(deps: ServiceDeps, teamId: numbe
         true,
         (games) => games.length > 0
       ),
-      8_000,
+      12_000,
       "ESPN team schedule"
     );
     return state.value;

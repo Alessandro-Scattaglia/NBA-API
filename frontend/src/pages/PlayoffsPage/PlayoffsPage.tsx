@@ -620,9 +620,9 @@ export function PlayoffsPage() {
   const query = useQuery({
     queryKey: ["playoffs"],
     queryFn: () => apiGet<PlayoffsResponse>("/api/playoffs"),
-    refetchInterval: 30_000,
-    staleTime: 10_000,
-    refetchIntervalInBackground: true,
+    refetchInterval: 5 * 60_000,
+    staleTime: 60_000,
+    refetchIntervalInBackground: false,
   });
 
   const playoffsStarted = query.data ? hasPlayoffsStarted(query.data.data) : false;

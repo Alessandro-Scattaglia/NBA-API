@@ -1,10 +1,10 @@
 import { cache } from "../../cache/memoryCache.js";
 import { getTeamIdentityByCode } from "../../config/teams.js";
-import { getCurrentSeason, TTL } from "../../config/season.js";
+import { getCurrentSeason, getSeasonPhase, TTL } from "../../config/season.js";
 import type { ApiEnvelope, PlayerDetail, PlayerRecentGame, PlayersResponse, TeamReference } from "../../types/dto/index.js";
 import { calculateAge, round, safeNumber } from "../../utils/date.js";
 import { mapAllStatsRows, mapStatsRows } from "../../utils/stats.js";
-import { loadPlayerCatalog } from "../shared/datasets.js";
+import { loadPlayerCatalog, withTimeout } from "../shared/datasets.js";
 import { toEnvelope } from "../shared/envelope.js";
 import type { ServiceDeps } from "../shared/types.js";
 import { loadEspnRoster } from "../shared/rosters.js";
@@ -103,18 +103,25 @@ export function createPlayersService(deps: ServiceDeps) {
     },
 
     async getPlayerDetail(playerId: number): Promise<ApiEnvelope<PlayerDetail>> {
-      const state = await (deps.cache ?? cache).getOrLoad(`player-detail:v3:${getCurrentSeason()}:${playerId}`, TTL.profile, async () => {
+      const state = await (deps.cache ?? cache).getOrLoad(`player-detail:v4:${getCurrentSeason()}:${playerId}`, TTL.profile, async () => {
         const catalogState = await loadPlayerCatalog(deps);
         const base = catalogState.value.find((player) => player.playerId === playerId);
         if (!base) {
           throw new Error(`Player ${playerId} not found`);
         }
 
+        // Cap enrichment calls (NBA Stats hangs to the provider timeout)
+        // and skip playoff game logs outside the postseason: that call's
+        // result is always empty in the regular season.
+        const cap = <T,>(promise: Promise<T>, label: string) => withTimeout(promise, 3_500, label);
+        const phase = getSeasonPhase();
         const [infoResult, gameLogsResult, playoffGameLogsResult, rosterResult] = await Promise.allSettled([
-          deps.client.getCommonPlayerInfo(playerId),
-          deps.client.getPlayerGameLogs(playerId),
-          deps.client.getPlayerGameLogs(playerId, "Playoffs"),
-          base.team ? loadEspnRoster(deps, base.team.teamId).then((state) => state.value) : Promise.reject(new Error("Roster fallback unavailable"))
+          cap(deps.client.getCommonPlayerInfo(playerId), "player info"),
+          cap(deps.client.getPlayerGameLogs(playerId), "player game logs"),
+          phase === "playoffs" || phase === "play-in"
+            ? cap(deps.client.getPlayerGameLogs(playerId, "Playoffs"), "player playoff logs")
+            : Promise.reject(new Error("Playoff logs not applicable in this phase")),
+          base.team ? cap(loadEspnRoster(deps, base.team.teamId).then((state) => state.value), "player roster") : Promise.reject(new Error("Roster fallback unavailable"))
         ]);
 
         const info = infoResult.status === "fulfilled" && infoResult.value

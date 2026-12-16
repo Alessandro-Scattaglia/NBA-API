@@ -48,6 +48,22 @@ function parseWithSchema<T>(schema: z.ZodType<T>, value: unknown) {
 export function createApiRouter(services: AppServices) {
   const router = new Hono();
 
+  // Let browsers reuse GET responses briefly instead of refetching on
+  // every navigation; stale-while-revalidate keeps perceived latency low
+  // while data refreshes in the background. Profiles change slowly.
+  router.use("*", async (c, next) => {
+    await next();
+    if (c.req.method === "GET" && c.res.status === 200 && !c.req.path.endsWith("/health")) {
+      const isProfile = /\/(teams|players)\/\d+$/.test(c.req.path);
+      c.header(
+        "Cache-Control",
+        isProfile
+          ? "public, max-age=300, stale-while-revalidate=1800"
+          : "public, max-age=15, stale-while-revalidate=60"
+      );
+    }
+  });
+
   router.get("/health", (c) => {
     const season = getCurrentSeason();
 

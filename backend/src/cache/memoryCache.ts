@@ -60,11 +60,43 @@ function reviveMaps(value: unknown): unknown {
 
 const DEFAULT_RETENTION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
+export interface MemoryCacheOptions {
+  allowKvPut?: boolean;
+  /** Restrict KV writes to matching keys (e.g. profiles only from HTTP). */
+  kvPutKeyFilter?: (key: string) => boolean;
+  /** LRU cap for the in-memory store. */
+  maxEntries?: number;
+}
+
 export class MemoryCache {
   private readonly store = new Map<string, CacheEntry<unknown>>();
   private readonly refreshInFlight = new Map<string, Promise<CacheEntry<unknown>>>();
+  private readonly allowKvPut: boolean;
+  private readonly kvPutKeyFilter?: (key: string) => boolean;
+  private readonly maxEntries: number;
 
-  constructor(private readonly kv?: KVNamespace, private readonly allowKvPut = false) {}
+  constructor(private readonly kv?: KVNamespace, options: boolean | MemoryCacheOptions = false) {
+    const normalized = typeof options === "boolean" ? { allowKvPut: options } : options;
+    this.allowKvPut = normalized.allowKvPut ?? false;
+    this.kvPutKeyFilter = normalized.kvPutKeyFilter;
+    this.maxEntries = normalized.maxEntries ?? 500;
+  }
+
+  private touch(key: string, entry: CacheEntry<unknown>) {
+    this.store.delete(key);
+    this.store.set(key, entry);
+    while (this.store.size > this.maxEntries) {
+      const oldest = this.store.keys().next().value as string;
+      this.store.delete(oldest);
+      this.signatures.delete(oldest);
+    }
+  }
+
+  private isExpired(entry: CacheEntry<unknown>) {
+    const expiresAt = entry.expiresAt
+      ?? (entry.updatedAt ? Date.parse(entry.updatedAt) + DEFAULT_RETENTION_TTL_MS : 0);
+    return expiresAt <= Date.now();
+  }
 
   private signatures = new Map<string, string>();
 
@@ -88,6 +120,7 @@ export class MemoryCache {
 
   private async shouldPersist(key: string, value: unknown) {
     if (!this.kv || !this.allowKvPut) return false;
+    if (this.kvPutKeyFilter && !this.kvPutKeyFilter(key)) return false;
     const signature = this.signature(value);
     const memorySignature = this.signatures.get(key);
     if (memorySignature === signature) return false;
@@ -118,8 +151,13 @@ export class MemoryCache {
   }
 
   async set<T>(key: string, value: T, freshTtlMs: number, updatedAt = new Date().toISOString(), persist = false, retentionTtlMs = DEFAULT_RETENTION_TTL_MS) {
-    const entry: CacheEntry<T> = { value, updatedAt, freshUntil: Date.now() + freshTtlMs };
-    this.store.set(key, entry);
+    const entry: CacheEntry<T> = {
+      value,
+      updatedAt,
+      freshUntil: Date.now() + freshTtlMs,
+      expiresAt: Date.now() + retentionTtlMs
+    };
+    this.touch(key, entry as CacheEntry<unknown>);
     if (persist && await this.shouldPersist(key, value)) {
       try {
         await this.kv!.put(key, JSON.stringify(entry, serializeMaps), { expirationTtl: Math.max(1, Math.ceil(retentionTtlMs / 1000)) });
@@ -145,10 +183,11 @@ export class MemoryCache {
     const entry: CacheEntry<T> = {
       value,
       freshUntil: Date.now() + freshTtlMs,
+      expiresAt: Date.now() + retentionTtlMs,
       updatedAt: new Date().toISOString()
     };
 
-    this.store.set(key, entry);
+    this.touch(key, entry as CacheEntry<unknown>);
     if (persist && await this.shouldPersist(key, value)) {
       try {
         await this.kv!.put(key, JSON.stringify(entry, serializeMaps), {
@@ -166,7 +205,8 @@ export class MemoryCache {
     if (!this.kv) return null;
     const entry = reviveMaps(await this.kv.get<CacheEntry<T>>(key, "json")) as CacheEntry<T> | null;
     if (!entry || !entry.updatedAt || entry.value === undefined) return null;
-    this.store.set(key, entry);
+    if (this.isExpired(entry as CacheEntry<unknown>)) return null;
+    this.touch(key, entry as CacheEntry<unknown>);
     return entry;
   }
 
@@ -180,7 +220,8 @@ export class MemoryCache {
         return null;
       }
     }
-    if (!entry) return null;
+    if (!entry || this.isExpired(entry as CacheEntry<unknown>)) return null;
+    this.touch(key, entry as CacheEntry<unknown>);
     return {
       value: entry.value,
       updatedAt: entry.updatedAt,
@@ -231,6 +272,11 @@ export class MemoryCache {
         cached = undefined;
       }
 
+    }
+
+    if (cached && this.isExpired(cached as CacheEntry<unknown>)) {
+      this.store.delete(key);
+      cached = undefined;
     }
 
     if (cached && !this.isValidValue(cached.value, validate)) {

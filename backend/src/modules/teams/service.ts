@@ -4,7 +4,7 @@ import { getCurrentSeason, TTL } from "../../config/season.js";
 import { cache } from "../../cache/memoryCache.js";
 import { getTeamIdentity, getTeamIdentityByCode } from "../../config/teams.js";
 import { buildPlayerHeadshotUrl } from "../../utils/assets.js";
-import { loadEspnTeamScheduleGames, loadPlayerCatalog, loadRecentGames, loadScheduleSnapshotGames, loadStandings, loadTeamStats, splitByConference } from "../shared/datasets.js";
+import { loadEspnTeamScheduleGames, loadPlayerCatalog, loadRecentGames, loadScheduleSnapshotGames, loadStandings, loadTeamStats, splitByConference, withTimeout } from "../shared/datasets.js";
 import { toEnvelope } from "../shared/envelope.js";
 import type { ServiceDeps } from "../shared/types.js";
 
@@ -136,18 +136,43 @@ function buildUpcomingGamesFromSchedule(teamId: number, scheduleGames: GameSumma
  * keys on the canonical id (date + teams) when available.
  */
 export function selectTeamGames(teamId: number, sources: GameSummary[][]) {
-  const byKey = new Map<string, GameSummary>();
+  const merged: GameSummary[] = [];
   for (const games of sources) {
     for (const game of games) {
       if (game.homeTeam.teamId !== teamId && game.awayTeam.teamId !== teamId) continue;
-      const key = game.canonicalId ?? game.gameId;
-      const current = byKey.get(key);
-      if (!current || (hasReliableFinalScore(game) && !hasReliableFinalScore(current))) {
-        byKey.set(key, game);
+      // Same match from different providers: ids differ and even the
+      // canonical date can shift by timezone (ESPN UTC vs game-log local),
+      // so also match on the team pair within 36 hours.
+      const index = merged.findIndex((current) =>
+        (current.canonicalId && game.canonicalId && current.canonicalId === game.canonicalId) ||
+        current.gameId === game.gameId ||
+        (current.homeTeam.teamId === game.homeTeam.teamId &&
+          current.awayTeam.teamId === game.awayTeam.teamId &&
+          Math.abs(Date.parse(current.dateTimeUtc) - Date.parse(game.dateTimeUtc)) < 36 * 60 * 60_000)
+      );
+      if (index === -1) {
+        merged.push(game);
+        continue;
       }
+      const current = merged[index];
+      const preferred = hasReliableFinalScore(game) && !hasReliableFinalScore(current) ? game : current;
+      const other = preferred === game ? current : game;
+      merged[index] = {
+        ...preferred,
+        homeTeam: {
+          ...preferred.homeTeam,
+          score: preferred.homeTeam.score ?? other.homeTeam.score,
+          record: preferred.homeTeam.record ?? other.homeTeam.record
+        },
+        awayTeam: {
+          ...preferred.awayTeam,
+          score: preferred.awayTeam.score ?? other.awayTeam.score,
+          record: preferred.awayTeam.record ?? other.awayTeam.record
+        }
+      };
     }
   }
-  const all = Array.from(byKey.values());
+  const all = merged;
   return {
     recentGames: buildRecentGamesFromSchedule(teamId, all),
     upcomingGames: buildUpcomingGamesFromSchedule(teamId, all)
@@ -245,16 +270,22 @@ export function createTeamsService(deps: ServiceDeps) {
     },
 
     async getTeamDetail(teamId: number): Promise<ApiEnvelope<TeamDetail>> {
-      // v4: v3 entries were cached with empty recent/upcoming games.
-      const state = await (deps.cache ?? cache).getOrLoad(`team-detail:v4:${getCurrentSeason()}:${teamId}`, TTL.profile, async () => {
+      // v5: v4 entries were cached with null recent-game scores (ESPN
+      // team-schedule score object) and a 12h fresh TTL.
+      const state = await (deps.cache ?? cache).getOrLoad(`team-detail:v5:${getCurrentSeason()}:${teamId}`, TTL.profile, async () => {
+        // Enrichment sources are capped: NBA Stats regularly hangs to the
+        // 6s provider timeout, and Promise.allSettled would otherwise wait
+        // for the slowest failure (~13s with retry) even though ESPN +
+        // cached datasets already carry the page.
+        const cap = <T,>(promise: Promise<T>, label: string) => withTimeout(promise, 3_500, label);
         const [standingsResult, teamStatsResult, scheduleResult, espnScheduleGames, teamInfoResult, rosterResult, teamGameLogResult] = await Promise.allSettled([
-          loadStandings(deps),
-          loadTeamStats(deps),
-          loadScheduleSnapshotGames(deps),
+          cap(loadStandings(deps), "team standings"),
+          cap(loadTeamStats(deps), "team stats"),
+          cap(loadScheduleSnapshotGames(deps), "team schedule snapshot"),
           loadEspnTeamScheduleGames(deps, teamId),
-          deps.client.getTeamInfoCommon(teamId),
-          deps.client.getCommonTeamRoster(teamId),
-          deps.client.getTeamGameLog(teamId)
+          cap(deps.client.getTeamInfoCommon(teamId), "team info"),
+          cap(deps.client.getCommonTeamRoster(teamId), "team roster"),
+          cap(deps.client.getTeamGameLog(teamId), "team game log")
         ]);
 
         const standingsRows = standingsResult.status === "fulfilled" ? standingsResult.value.value : [];
@@ -340,7 +371,9 @@ export function createTeamsService(deps: ServiceDeps) {
           recentGames,
           upcomingGames
         } satisfies TeamDetail;
-      });
+        // Never cache a detail with no games at all: that is a provider
+        // outage snapshot, and serving it stale would hide the recovery.
+      }, true, (detail) => detail.recentGames.length + detail.upcomingGames.length > 0);
 
       return toEnvelope(state.value, state.updatedAt, state.stale, [
         "stats.nba.com/leaguestandings",
