@@ -1,8 +1,7 @@
 import { createRuntimeEnv, type WorkerEnv } from "./config/env.js";
 import { createServices } from "./modules/services.js";
 import { loadCalendarRange, loadPlayerCatalog, loadResultCheckGames, loadStandings, loadTeamStats, liveStandingsSignature, liveVisualSignature } from "./modules/shared/datasets.js";
-import { SEASON_END_DATE, SEASON_START_DATE } from "./config/season.js";
-import { getCurrentSeason } from "./config/season.js";
+import { getCurrentSeason, seasonEndDate, seasonStartDate } from "./config/season.js";
 import { addCalendarDays, getItalianDate } from "./utils/date.js";
 
 interface ScheduledController {
@@ -101,7 +100,8 @@ export async function scheduled(_controller: ScheduledController, env: WorkerEnv
   const refreshers =
     _controller.cron === "0 */6 * * *"
       ? [async () => {
-          const calendar = await loadCalendarRange(deps, SEASON_START_DATE, SEASON_END_DATE, true);
+          const season = getCurrentSeason();
+          const calendar = await loadCalendarRange(deps, seasonStartDate(season), seasonEndDate(season), true);
           const signature = getGameSignature(calendar.value);
           const previous = (await readSyncState(env)).fullSignature ?? null;
           if (previous !== signature && calendar.value.some((game) => game.status === "final")) {

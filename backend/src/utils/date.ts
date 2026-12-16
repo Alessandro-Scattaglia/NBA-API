@@ -1,4 +1,4 @@
-import { getSeasonBounds, isDateInsideSeason } from "../config/season.js";
+import { getCurrentSeason, getSeasonBounds, inferSeasonFromDate, isDateInsideSeason, isPlausibleSeason } from "../config/season.js";
 
 export function parseNbaDate(dateStr: string): Date {
   if (!dateStr) {
@@ -84,13 +84,34 @@ export function toScoreboardDate(value: Date | string) {
   return `${month}/${day}/${year}`;
 }
 
-export function enumerateDates(from: string, to: string) {
+export const MAX_CALENDAR_RANGE_DAYS = 400;
+
+function resolveRangeSeason(from?: string, to?: string, season?: string): string {
+  if (season) return season;
+  const reference = from ?? to;
+  if (reference) {
+    const inferred = inferSeasonFromDate(new Date(`${reference}T00:00:00.000Z`));
+    if (isPlausibleSeason(inferred)) return inferred;
+    console.warn(
+      `[calendar] Implausible season "${inferred}" from range ${from ?? "?"}..${to ?? "?"}; ` +
+        "clamping to the current season instead of enumerating decades of dates."
+    );
+  }
+  return getCurrentSeason();
+}
+
+export function enumerateDates(from: string, to: string, season?: string) {
+  const resolvedSeason = resolveRangeSeason(from, to, season);
   const start = new Date(`${from}T00:00:00.000Z`);
   const end = new Date(`${to}T00:00:00.000Z`);
   const dates: string[] = [];
 
   for (let cursor = start; cursor <= end; cursor = new Date(cursor.getTime() + 86_400_000)) {
-    if (isDateInsideSeason(cursor)) {
+    if (dates.length >= MAX_CALENDAR_RANGE_DAYS) {
+      console.warn(`[calendar] Date range ${from}..${to} exceeds ${MAX_CALENDAR_RANGE_DAYS} days; truncating enumeration.`);
+      break;
+    }
+    if (isDateInsideSeason(cursor, resolvedSeason)) {
       dates.push(toIsoDate(cursor));
     }
   }
@@ -98,13 +119,26 @@ export function enumerateDates(from: string, to: string) {
   return dates;
 }
 
-export function clampToSeason(from?: string, to?: string) {
-  const bounds = getSeasonBounds();
+export function clampToSeason(from?: string, to?: string, season?: string) {
+  const bounds = getSeasonBounds(resolveRangeSeason(from, to, season));
   const start = from ? new Date(`${from}T00:00:00.000Z`) : bounds.start;
   const end = to ? new Date(`${to}T00:00:00.000Z`) : new Date();
 
-  const clampedStart = start < bounds.start ? bounds.start : start;
-  const clampedEnd = end > bounds.end ? bounds.end : end;
+  let clampedStart = start < bounds.start ? bounds.start : start;
+  let clampedEnd = end > bounds.end ? bounds.end : end;
+
+  const spanDays = Math.floor((clampedEnd.getTime() - clampedStart.getTime()) / 86_400_000) + 1;
+  if (spanDays > MAX_CALENDAR_RANGE_DAYS) {
+    console.warn(
+      `[calendar] Range ${from ?? "?"}..${to ?? "?"} spans ${spanDays} days; ` +
+        `clamping to ${MAX_CALENDAR_RANGE_DAYS} days within the season.`
+    );
+    clampedEnd = new Date(clampedStart.getTime() + (MAX_CALENDAR_RANGE_DAYS - 1) * 86_400_000);
+    if (clampedEnd > bounds.end) {
+      clampedEnd = bounds.end;
+      clampedStart = new Date(Math.max(bounds.start.getTime(), clampedEnd.getTime() - (MAX_CALENDAR_RANGE_DAYS - 1) * 86_400_000));
+    }
+  }
 
   return {
     from: toIsoDate(clampedStart),

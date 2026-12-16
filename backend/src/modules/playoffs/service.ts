@@ -1,4 +1,4 @@
-import { getCurrentSeason, SEASON_END_YEAR } from "../../config/season.js";
+import { getCurrentSeason, seasonEndYear } from "../../config/season.js";
 import type {
   ApiEnvelope,
   Conference,
@@ -15,91 +15,96 @@ import { loadCalendarRange, loadStandings, loadTodayGames, splitByConference } f
 import { toEnvelope } from "../shared/envelope.js";
 import type { ServiceDeps } from "../shared/types.js";
 
-const POSTSEASON_START_DATE = `${SEASON_END_YEAR}-04-14`;
-const POSTSEASON_END_DATE = `${SEASON_END_YEAR}-07-31`;
-
-const KEY_DATES: PostseasonKeyDate[] = [
+// Built at request time from the explicit season: deriving these dates at
+// module load froze them to the Workers epoch season (1969-70 -> year 2070).
+export function buildKeyDates(season: string): PostseasonKeyDate[] {
+  const endYear = seasonEndYear(season);
+  return [
   {
     key: "regular-season-finale",
     label: "Ultimo giorno di regular season",
-    startDate: `${SEASON_END_YEAR}-04-12`,
+    startDate: `${endYear}-04-12`,
     endDate: null,
     note: "La griglia postseason si chiude dopo le 15 partite del final Sunday."
   },
   {
     key: "play-in-window",
     label: "SoFi NBA Play-In Tournament",
-    startDate: `${SEASON_END_YEAR}-04-14`,
-    endDate: `${SEASON_END_YEAR}-04-17`,
+    startDate: `${endYear}-04-14`,
+    endDate: `${endYear}-04-17`,
     note: "Le squadre dal 7° al 10° posto di ogni conference si giocano le seed 7 e 8."
   },
   {
     key: "playoffs-begin",
     label: "Inizio playoff NBA",
-    startDate: `${SEASON_END_YEAR}-04-18`,
+    startDate: `${endYear}-04-18`,
     endDate: null,
     note: "Parte il primo turno con serie al meglio delle 7 partite."
   },
   {
     key: "finals-begin",
     label: "Inizio NBA Finals",
-    startDate: `${SEASON_END_YEAR}-06-03`,
+    startDate: `${endYear}-06-03`,
     endDate: null,
     note: "Gara 1 delle Finals in esclusiva ABC."
   }
-];
+  ];
+}
 
-const FINALS_DATES: PostseasonKeyDate[] = [
+export function buildFinalsDates(season: string): PostseasonKeyDate[] {
+  const endYear = seasonEndYear(season);
+  return [
   {
     key: "finals-game-1",
-    label: `Finals ${SEASON_END_YEAR} - Gara 1`,
-    startDate: `${SEASON_END_YEAR}-06-03`,
+    label: `Finals ${endYear} - Gara 1`,
+    startDate: `${endYear}-06-03`,
     endDate: null,
     note: "ABC, 20:30 ET"
   },
   {
     key: "finals-game-2",
-    label: `Finals ${SEASON_END_YEAR} - Gara 2`,
-    startDate: `${SEASON_END_YEAR}-06-05`,
+    label: `Finals ${endYear} - Gara 2`,
+    startDate: `${endYear}-06-05`,
     endDate: null,
     note: "ABC, 20:30 ET"
   },
   {
     key: "finals-game-3",
-    label: `Finals ${SEASON_END_YEAR} - Gara 3`,
-    startDate: `${SEASON_END_YEAR}-06-08`,
+    label: `Finals ${endYear} - Gara 3`,
+    startDate: `${endYear}-06-08`,
     endDate: null,
     note: "ABC, 20:30 ET"
   },
   {
     key: "finals-game-4",
-    label: `Finals ${SEASON_END_YEAR} - Gara 4`,
-    startDate: `${SEASON_END_YEAR}-06-10`,
+    label: `Finals ${endYear} - Gara 4`,
+    startDate: `${endYear}-06-10`,
     endDate: null,
     note: "ABC, 20:30 ET"
   },
   {
     key: "finals-game-5",
-    label: `Finals ${SEASON_END_YEAR} - Gara 5`,
-    startDate: `${SEASON_END_YEAR}-06-13`,
+    label: `Finals ${endYear} - Gara 5`,
+    startDate: `${endYear}-06-13`,
     endDate: null,
     note: "Se necessaria, ABC, 20:30 ET"
   },
   {
     key: "finals-game-6",
-    label: `Finals ${SEASON_END_YEAR} - Gara 6`,
-    startDate: `${SEASON_END_YEAR}-06-16`,
+    label: `Finals ${endYear} - Gara 6`,
+    startDate: `${endYear}-06-16`,
     endDate: null,
     note: "Se necessaria, ABC, 20:30 ET"
   },
   {
     key: "finals-game-7",
-    label: `Finals ${SEASON_END_YEAR} - Gara 7`,
-    startDate: `${SEASON_END_YEAR}-06-19`,
+    label: `Finals ${endYear} - Gara 7`,
+    startDate: `${endYear}-06-19`,
     endDate: null,
     note: "Se necessaria, ABC, 20:30 ET"
   }
-];
+  ];
+}
 
 const FORMAT_NOTES = [
   "Le seed dalla 1 alla 6 entrano direttamente nel tabellone playoff di conference.",
@@ -428,9 +433,11 @@ export function createPlayoffsService(deps: ServiceDeps) {
   return {
     async getPlayoffs(): Promise<ApiEnvelope<PlayoffsResponse>> {
       const nowIso = new Date().toISOString();
+      const season = getCurrentSeason();
+      const endYear = seasonEndYear(season);
       const [standingsResult, calendarResult, todayResult] = await Promise.allSettled([
         loadStandings(deps),
-        loadCalendarRange(deps, POSTSEASON_START_DATE, POSTSEASON_END_DATE),
+        loadCalendarRange(deps, `${endYear}-04-14`, `${endYear}-07-31`),
         loadTodayGames(deps)
       ]);
 
@@ -474,7 +481,7 @@ export function createPlayoffsService(deps: ServiceDeps) {
 
       return toEnvelope(
         {
-          season: getCurrentSeason(),
+          season,
           overview: {
             directQualifiedTeams: east.directSeeds.length + west.directSeeds.length,
             playInTeams: east.playInSeeds.length + west.playInSeeds.length,
@@ -482,8 +489,8 @@ export function createPlayoffsService(deps: ServiceDeps) {
             playInGamesScheduled: playInGames.length,
             playoffGamesScheduled: playoffGames.length
           },
-          keyDates: KEY_DATES,
-          finalsDates: FINALS_DATES,
+          keyDates: buildKeyDates(season),
+          finalsDates: buildFinalsDates(season),
           formatNotes: FORMAT_NOTES,
           east,
           west,

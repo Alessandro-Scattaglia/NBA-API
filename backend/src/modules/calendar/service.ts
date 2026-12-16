@@ -1,5 +1,5 @@
 import type { ApiEnvelope, CalendarResponse, GameSummary } from "../../types/dto/index.js";
-import { getCurrentSeason, SEASON_END_DATE, SEASON_START_DATE } from "../../config/season.js";
+import { getCurrentSeason, seasonEndDate, seasonStartDate } from "../../config/season.js";
 import { loadCalendarRange } from "../shared/datasets.js";
 import { getItalianDate } from "../../utils/date.js";
 import { toEnvelope } from "../shared/envelope.js";
@@ -29,12 +29,13 @@ export function createCalendarService(deps: ServiceDeps) {
         return matchesTeam && matchesStatus && matchesPhase;
       });
 
-      const rangeStart = items[0] ? getItalianDate(items[0].dateTimeUtc) : filters.from ?? SEASON_START_DATE;
-      const rangeEnd = items.at(-1) ? getItalianDate(items.at(-1)!.dateTimeUtc) : filters.to ?? SEASON_END_DATE;
+      const season = getCurrentSeason();
+      const rangeStart = items[0] ? getItalianDate(items[0].dateTimeUtc) : filters.from ?? seasonStartDate(season);
+      const rangeEnd = items.at(-1) ? getItalianDate(items.at(-1)!.dateTimeUtc) : filters.to ?? seasonEndDate(season);
 
       return toEnvelope(
         {
-          season: getCurrentSeason(),
+          season,
           from: rangeStart,
           to: rangeEnd,
           total: items.length,

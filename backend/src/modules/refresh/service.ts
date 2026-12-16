@@ -9,13 +9,17 @@ import {
 import type { ServiceDeps } from "../shared/types.js";
 import { addCalendarDays, getItalianDate } from "../../utils/date.js";
 
-const REFRESH_KEY = `manual-refresh:${getCurrentSeason()}`;
 const REFRESH_COOLDOWN_SECONDS = 15 * 60;
 const refreshInFlight = new Map<string, Promise<void>>();
 const acceptedRefreshes = new Map<string, number[]>();
 const REFRESH_LIMIT = 4;
 const REFRESH_WINDOW_MS = 86_400_000;
-const REFRESH_QUOTA_KEY = `${REFRESH_KEY}:quota`;
+
+// Computed at request time, never at module load: in Workers global scope
+// `new Date()` is the epoch and would freeze the key to "manual-refresh:1969-70".
+function refreshKey() {
+  return `manual-refresh:${getCurrentSeason()}`;
+}
 
 async function refreshDatasets(deps: ServiceDeps) {
   const today = getItalianDate();
@@ -36,6 +40,8 @@ async function refreshDatasets(deps: ServiceDeps) {
 export function createRefreshService(deps: ServiceDeps) {
   return {
     async request() {
+      const REFRESH_KEY = refreshKey();
+      const REFRESH_QUOTA_KEY = `${REFRESH_KEY}:quota`;
       const existing = refreshInFlight.get(REFRESH_KEY);
       if (existing) {
         return { status: "running" as const, task: existing };

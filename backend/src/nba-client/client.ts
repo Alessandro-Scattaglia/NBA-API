@@ -364,6 +364,12 @@ export function createNbaApiClient(fetchImpl: FetchImpl = fetch, runtimeEnv = cr
 
       for (let date = start; date <= end; date = new Date(date.getTime() + 86_400_000)) {
         dates.push(date.toISOString().slice(0, 10));
+        if (dates.length > 402) {
+          // Defensive cap: a season is ~304 days. A range spanning decades
+          // (e.g. derived from the Workers epoch) must never fan out into
+          // tens of thousands of provider requests.
+          throw new Error(`Calendar range ${from}..${to} is too large (${dates.length}+ days); refusing to query the provider day by day.`);
+        }
       }
       const loadDate = async (dateIso: string) => {
         const dateGames: unknown[] = [];
