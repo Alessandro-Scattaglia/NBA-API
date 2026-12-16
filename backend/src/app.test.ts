@@ -6,7 +6,7 @@ import { createServices } from "./modules/services.js";
 describe("Worker request cache", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("reuses cached data across requests and registers background work", async () => {
+  it("reuses KV-cached data across per-request service instances and registers background work", async () => {
     const providerFetch = vi.fn(async (input: RequestInfo | URL) => {
       const payload = String(input).includes("scheduleleaguev2")
         ? { leagueSchedule: { gameDates: [{ games: [{
@@ -17,7 +17,12 @@ describe("Worker request cache", () => {
       return new Response(JSON.stringify(payload));
     });
     vi.stubGlobal("fetch", providerFetch);
-    const env: WorkerEnv = { NBA_REQUEST_RETRIES: "0" };
+    const kvValues = new Map<string, string>();
+    const kv = {
+      async get<T>(key: string) { return kvValues.has(key) ? JSON.parse(kvValues.get(key) as string) as T : null; },
+      async put(key: string, value: string) { kvValues.set(key, value); }
+    };
+    const env: WorkerEnv = { NBA_REQUEST_RETRIES: "0", NBA_CACHE: kv as never };
     const waitUntil = vi.fn();
     const context = { waitUntil, passThroughOnException: vi.fn(), props: {} };
     const url = "https://worker.test/api/calendar?from=2026-11-18&to=2026-11-18";
@@ -29,8 +34,10 @@ describe("Worker request cache", () => {
     expect(providerFetch).toHaveBeenCalledTimes(firstCalls);
     expect(waitUntil).toHaveBeenCalledTimes(2);
 
+    // A different env object (new isolate) still reuses the KV snapshot:
+    // no provider calls, and no fetch promise shared across requests.
     await app.fetch(new Request(url), { ...env }, context);
-    expect(providerFetch.mock.calls.length).toBeGreaterThan(firstCalls);
+    expect(providerFetch).toHaveBeenCalledTimes(firstCalls);
   });
 });
 

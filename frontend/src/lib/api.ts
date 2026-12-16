@@ -32,13 +32,18 @@ function normalizePath(path: string): string {
   return normalizedPath;
 }
 
+const API_TIMEOUT_MS = 25_000;
+
 export async function apiGet<T>(path: string): Promise<ApiEnvelope<T>> {
   const finalPath = `${apiBaseUrl}${normalizePath(path)}`;
   let response: Response;
 
   try {
-    response = await fetch(finalPath);
-  } catch {
+    response = await fetch(finalPath, { signal: AbortSignal.timeout(API_TIMEOUT_MS) });
+  } catch (error) {
+    if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) {
+      throw new Error("Il servizio NBA sta impiegando troppo tempo a rispondere. Riprova tra poco.");
+    }
     throw new Error("Servizio NBA non raggiungibile. Controlla la connessione e riprova.");
   }
 

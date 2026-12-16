@@ -153,4 +153,52 @@ describe("MemoryCache with KV", () => {
     expect(state.value).toEqual(["valid"]);
     expect(state.stale).toBe(true);
   });
+  it("writes only keys matching the KV put filter (HTTP profiles)", async () => {
+    const written: string[] = [];
+    const kv = {
+      async get() { return null; },
+      async put(key: string) { written.push(key); }
+    };
+    const cache = new MemoryCache(kv, {
+      allowKvPut: true,
+      kvPutKeyFilter: (key) => key.startsWith("team-detail:")
+    });
+    await cache.getOrLoad("team-detail:v5:2026-27:1", 60_000, async () => ({ ok: true }));
+    await cache.getOrLoad("standings-dataset:v6", 60_000, async () => ["row"]);
+    expect(written).toEqual(["team-detail:v5:2026-27:1"]);
+  });
+
+  it("serves a persisted profile from KV in a new instance without the loader", async () => {
+    const values = new Map<string, string>();
+    const kv = {
+      async get<T>(key: string) { return values.has(key) ? JSON.parse(values.get(key) as string) as T : null; },
+      async put(key: string, value: string) { values.set(key, value); }
+    };
+    await new MemoryCache(kv, { allowKvPut: true }).getOrLoad(
+      "player-detail:v4:2026-27:1", 60_000, async () => ({ name: "Cached" })
+    );
+    const loader = vi.fn(async () => ({ name: "Provider" }));
+    const state = await new MemoryCache(kv).getOrLoad("player-detail:v4:2026-27:1", 60_000, loader);
+    expect(state.value).toEqual({ name: "Cached" });
+    expect(loader).not.toHaveBeenCalled();
+  });
+
+  it("evicts least recently used entries beyond the cap", async () => {
+    const cache = new MemoryCache(undefined, { maxEntries: 2 });
+    await cache.set("a", [1], 60_000);
+    await cache.set("b", [2], 60_000);
+    await cache.getCached("a");
+    await cache.set("c", [3], 60_000);
+    expect(await cache.getCached("b")).toBeNull();
+    expect((await cache.getCached("a"))?.value).toEqual([1]);
+    expect((await cache.getCached("c"))?.value).toEqual([3]);
+  });
+
+  it("does not serve entries past their retention expiry", async () => {
+    const cache = new MemoryCache();
+    await cache.set("old", ["stale"], 0, new Date(Date.now() - 10_000).toISOString(), false, -1_000);
+    const state = await cache.getOrLoad("old", 60_000, async () => ["fresh"], true, undefined, 1_000);
+    expect(state.value).toEqual(["fresh"]);
+  });
+
 });

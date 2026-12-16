@@ -97,4 +97,26 @@ describe("team recent game merging", () => {
     expect(base?.wins).toBe(0);
     expect(base?.homeRecord).toBe("--");
   });
+  it("fills null scores from a duplicate source shifted by timezone", () => {
+    const teamId = 1610612759;
+    const base = {
+      ...game("final", null, null),
+      homeTeam: { teamId: 1610612739, name: "Cavaliers", code: "CLE", logo: "", score: null, record: null },
+      awayTeam: { teamId, name: "Spurs", code: "SAS", logo: "", score: null, record: null }
+    };
+    const espn = { ...base, gameId: "401910115", canonicalId: "game:2026-12-16:SAS:CLE", dateTimeUtc: "2026-12-16T01:00:00Z" };
+    const log = {
+      ...base,
+      gameId: "0022600001",
+      canonicalId: undefined,
+      dateTimeUtc: "2026-12-15T00:00:00Z",
+      homeTeam: { ...base.homeTeam, score: 113 },
+      awayTeam: { ...base.awayTeam, score: 117 }
+    };
+    const { recentGames } = selectTeamGames(teamId, [[espn], [log]]);
+    expect(recentGames).toHaveLength(1);
+    expect(recentGames[0].homeTeam.score).toBe(113);
+    expect(recentGames[0].awayTeam.score).toBe(117);
+  });
+
 });

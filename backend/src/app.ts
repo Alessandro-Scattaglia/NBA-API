@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { createRuntimeEnv, type WorkerEnv } from "./config/env.js";
 import { createApiRouter } from "./routes/api.js";
-import { createServices, type AppServices } from "./modules/services.js";
+import { createServices } from "./modules/services.js";
 
 function inferStatus(error: unknown) {
   if (typeof error === "object" && error !== null && "status" in error && typeof error.status === "number") {
@@ -45,16 +45,17 @@ export function createApp(bindings: WorkerEnv = {}, services = createServices(cr
 }
 
 const workerApp = new Hono<{ Bindings: WorkerEnv }>();
-const workerInstances = new WeakMap<WorkerEnv, { app: ReturnType<typeof createApp>; services: AppServices }>();
 workerApp.all("*", async (c) => {
-  let instance = workerInstances.get(c.env);
-  if (!instance) {
-    const services = createServices(createRuntimeEnv(c.env));
-    instance = { app: createApp(c.env, services), services };
-    workerInstances.set(c.env, instance);
-  }
-  const response = await instance.app.fetch(c.req.raw, c.env, c.executionCtx);
-  c.executionCtx.waitUntil(instance.services.cache.waitForRefreshes());
+  // Fresh services/cache per request: sharing them across requests in one
+  // isolate made concurrent callers await fetch promises created by a
+  // different request ("Cannot perform I/O on behalf of a different
+  // request"). Cross-request reuse happens through KV instead; the
+  // in-memory cache only deduplicates within this request. Background
+  // stale-while-revalidate refreshes stay alive via waitUntil.
+  const services = createServices(createRuntimeEnv(c.env));
+  const app = createApp(c.env, services);
+  const response = await app.fetch(c.req.raw, c.env, c.executionCtx);
+  c.executionCtx.waitUntil(services.cache.waitForRefreshes());
   return response;
 });
 
