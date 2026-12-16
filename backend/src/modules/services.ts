@@ -28,7 +28,25 @@ export interface AppServices {
 }
 
 export function createServices(runtimeEnv?: RuntimeEnv, client: NbaApiClient = createNbaApiClient(fetch, runtimeEnv), allowKvPut = false): AppServices {
-  const serviceCache = new MemoryCache(runtimeEnv?.cache, allowKvPut);
+  // Services/cache are per-request (see app.ts), so cross-request reuse
+  // goes through KV: HTTP requests persist dataset/profile entries so a
+  // cold isolate serves them from KV instead of re-running ~13s of
+  // provider calls. Live/game-detail keys are excluded (30s TTL would
+  // burn the KV free-plan write quota during games; cron owns them).
+  // Signature dedup in MemoryCache writes only actual changes, and the
+  // standings gate still refuses form-less snapshots, so HTTP writes
+  // cannot clobber a complete cron snapshot with a degraded one.
+  // Worst case at this site's traffic: a few hundred writes/day, below
+  // the 1,000/day free-plan quota. Cron writes everything.
+  const serviceCache = new MemoryCache(runtimeEnv?.cache, allowKvPut
+    ? { allowKvPut: true }
+    : {
+        allowKvPut: true,
+        kvPutKeyFilter: (key) =>
+          !key.startsWith("today-games:") &&
+          !key.startsWith("game-detail:") &&
+          !key.startsWith("manual-refresh:")
+      });
   const deps = {
     client,
     cache: serviceCache,

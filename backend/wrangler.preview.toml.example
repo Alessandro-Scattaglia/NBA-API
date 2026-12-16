@@ -1,0 +1,19 @@
+# Esempio INERTE per l'opzione B in docs/preview-deploy.md.
+# Wrangler non legge questo file: per usarlo copiarlo in wrangler.preview.toml
+# e deployare con `wrangler deploy -c wrangler.preview.toml`.
+# Nessun cron: la preview non deve alimentare snapshot.
+name = "nba-api-preview"
+main = "src/index.ts"
+compatibility_date = "2026-11-02"
+
+[vars]
+NBA_STATS_BASE_URL = "https://stats.nba.com/stats"
+NBA_CDN_BASE_URL = "https://cdn.nba.com"
+NBA_LIVE_BASE_URL = "https://cdn.nba.com/static/json/liveData"
+NBA_REQUEST_TIMEOUT_MS = "6000"
+NBA_REQUEST_RETRIES = "1"
+FRONTEND_ORIGIN = "https://alessandro-scattaglia.github.io"
+
+[[kv_namespaces]]
+binding = "NBA_CACHE"
+id = "9746fb8d8ac04b0491008a857aaf5a0d"

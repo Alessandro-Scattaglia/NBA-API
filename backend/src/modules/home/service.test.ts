@@ -26,7 +26,8 @@ describe("home response deadline", () => {
 
     expect(response.meta.stale).toBe(true);
     expect(response.data.todayGames).toEqual([]);
-    expect(datasets.loadCalendarRange).toHaveBeenCalledWith(expect.anything(), "2026-11-30", "2026-11-30");
+    expect(datasets.loadCalendarRange).toHaveBeenCalledTimes(1);
+    expect(datasets.loadCalendarRange).toHaveBeenCalledWith(expect.anything(), "2026-11-30", "2026-12-07");
     failStandings(new Error("Provider unavailable"));
     failPlayers(new Error("Provider unavailable"));
   });

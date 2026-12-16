@@ -1,4 +1,4 @@
-import { getCurrentSeason, seasonEndYear } from "../../config/season.js";
+import { getCurrentSeason, getSeasonPhase, seasonEndYear } from "../../config/season.js";
 import type {
   ApiEnvelope,
   Conference,
@@ -435,10 +435,18 @@ export function createPlayoffsService(deps: ServiceDeps) {
       const nowIso = new Date().toISOString();
       const season = getCurrentSeason();
       const endYear = seasonEndYear(season);
+      // Before the play-in there are no postseason games to load: asking
+      // for the Apr-Jul calendar anyway cost ~10s (CDN snapshot timeout)
+      // on every request. Compose the picture from standings only.
+      const phase = getSeasonPhase();
+      const postseasonActive = phase === "play-in" || phase === "playoffs";
+      const emptyState = { value: [], updatedAt: nowIso, stale: false };
       const [standingsResult, calendarResult, todayResult] = await Promise.allSettled([
         loadStandings(deps),
-        loadCalendarRange(deps, `${endYear}-04-14`, `${endYear}-07-31`),
-        loadTodayGames(deps)
+        postseasonActive
+          ? loadCalendarRange(deps, `${endYear}-04-14`, `${endYear}-07-31`)
+          : Promise.resolve(emptyState),
+        postseasonActive ? loadTodayGames(deps) : Promise.resolve(emptyState)
       ]);
 
       const standingsState =
