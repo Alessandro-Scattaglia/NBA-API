@@ -99,8 +99,8 @@ describe("HomePage", () => {
       </QueryClientProvider>
     );
 
-    expect(screen.getAllByText("-- - --")).toHaveLength(2);
-    expect(screen.getByText("0 - 0")).toBeInTheDocument();
+    expect(screen.getAllByLabelText("-- - --")).toHaveLength(2);
+    expect(screen.getByLabelText("0 - 0")).toBeInTheDocument();
     unmount();
     queryClient.clear();
   });
