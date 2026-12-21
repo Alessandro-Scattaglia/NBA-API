@@ -118,15 +118,18 @@ export class MemoryCache {
     }
   }
 
-  private async shouldPersist(key: string, value: unknown) {
+  private async shouldPersist(key: string, value: unknown, freshTtlMs: number) {
     if (!this.kv || !this.allowKvPut) return false;
     if (this.kvPutKeyFilter && !this.kvPutKeyFilter(key)) return false;
     const signature = this.signature(value);
     const memorySignature = this.signatures.get(key);
-    if (memorySignature === signature) return false;
+    // A successful standings revalidation must renew expired KV freshness
+    // even when no team has played since the previous check.
+    const renew = key.startsWith("standings-dataset:") || (key.startsWith("espn-calendar:") && freshTtlMs >= 600_000);
+    if (!renew && memorySignature === signature) return false;
     try {
       const previous = reviveMaps(await this.kv?.get<CacheEntry<unknown>>(key, "json")) as CacheEntry<unknown> | null;
-      if (previous && this.signature(previous.value) === signature) {
+      if (previous && (!renew || (previous.freshUntil ?? 0) > Date.now()) && this.signature(previous.value) === signature) {
         this.signatures.set(key, signature);
         return false;
       }
@@ -158,12 +161,13 @@ export class MemoryCache {
       expiresAt: Date.now() + retentionTtlMs
     };
     this.touch(key, entry as CacheEntry<unknown>);
-    if (persist && await this.shouldPersist(key, value)) {
+    if (persist && await this.shouldPersist(key, value, freshTtlMs)) {
       try {
         await this.kv!.put(key, JSON.stringify(entry, serializeMaps), { expirationTtl: Math.max(1, Math.ceil(retentionTtlMs / 1000)) });
         this.signatures.set(key, this.signature(value));
       } catch (error) {
-        console.warn(`[cache] KV write failed for ${key}`, error instanceof Error ? error.message : error);
+        console.warn(`[cache] KV write failed for ${key}`);
+        if (key.startsWith("standings-dataset:")) throw new Error("KV standings write failed");
       }
     }
   }
@@ -188,14 +192,15 @@ export class MemoryCache {
     };
 
     this.touch(key, entry as CacheEntry<unknown>);
-    if (persist && await this.shouldPersist(key, value)) {
+    if (persist && await this.shouldPersist(key, value, freshTtlMs)) {
       try {
         await this.kv!.put(key, JSON.stringify(entry, serializeMaps), {
           expirationTtl: Math.max(1, Math.ceil(retentionTtlMs / 1000))
         });
         this.signatures.set(key, this.signature(value));
       } catch (error) {
-        console.warn(`[cache] KV write failed for ${key}`, error instanceof Error ? error.message : error);
+        console.warn(`[cache] KV write failed for ${key}`);
+        if (key.startsWith("standings-dataset:")) throw new Error("KV standings write failed");
       }
     }
     return entry;

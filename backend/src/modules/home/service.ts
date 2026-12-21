@@ -6,8 +6,9 @@ import { loadCalendarRange, loadPlayerCatalog, loadStandings, splitByConference,
 import { toEnvelope } from "../shared/envelope.js";
 import type { ServiceDeps } from "../shared/types.js";
 
-function getLatestUpdatedAt(values: string[]) {
-  return values.slice().sort().at(-1) ?? new Date().toISOString();
+function getOldestUpdatedAt(values: string[]) {
+  if (!values.length) throw new Error("No home dataset available");
+  return values.slice().sort()[0];
 }
 
 export function createHomeService(deps: ServiceDeps) {
@@ -23,14 +24,12 @@ export function createHomeService(deps: ServiceDeps) {
         loadCalendarRange(deps, today, nextWeek),
         withTimeout(loadPlayerCatalog(deps), timeoutMs, "home player leaders")
       ]);
-      const todayResult = calendarResult;
       for (const result of [standingsResult, calendarResult, playersResult]) {
         if (result.status === "rejected") {
           console.warn("[home] Dataset unavailable", result.reason instanceof Error ? result.reason.message : result.reason);
         }
       }
 
-      const todayState = todayResult.status === "fulfilled" ? todayResult.value : null;
       const standingsState = standingsResult.status === "fulfilled" ? standingsResult.value : null;
       const calendarState = calendarResult.status === "fulfilled" ? calendarResult.value : null;
       const playersState = playersResult.status === "fulfilled" ? playersResult.value : null;
@@ -41,8 +40,8 @@ export function createHomeService(deps: ServiceDeps) {
       const upcomingGames = (calendarState?.value ?? []).filter((game) => game.status === "scheduled").slice(0, 6);
       const featuredGame = todayGames.find((game) => game.status === "live") ?? upcomingGames[0] ?? todayGames[0] ?? null;
       const homeSpotlightMode = getHomeSpotlightMode();
-      const updatedAt = getLatestUpdatedAt(
-        [todayState?.updatedAt, standingsState?.updatedAt, calendarState?.updatedAt, playersState?.updatedAt].filter(
+      const updatedAt = getOldestUpdatedAt(
+        [standingsState?.updatedAt, calendarState?.updatedAt, playersState?.updatedAt].filter(
           (value): value is string => Boolean(value)
         )
       );
@@ -61,17 +60,17 @@ export function createHomeService(deps: ServiceDeps) {
           playerLeaders: buildLeaderCategories(playersState?.value ?? [], 5)
         },
         updatedAt,
-        todayResult.status === "rejected" ||
-          standingsResult.status === "rejected" ||
+        standingsResult.status === "rejected" ||
           calendarResult.status === "rejected" ||
           playersResult.status === "rejected" ||
-          Boolean(todayState?.stale || standingsState?.stale || calendarState?.stale || playersState?.stale),
+          Boolean(standingsState?.stale || calendarState?.stale || playersState?.stale),
         [
           "cdn.nba.com/static/json/liveData/scoreboard/todaysScoreboard_00.json",
           "stats.nba.com/leaguestandings",
           "stats.nba.com/leaguedashplayerstats",
           "stats.nba.com/leagueleaders"
-        ]
+        ],
+        !calendarState || calendarState.partial || !standingsState || !playersState ? { dataStatus: "partial" } : {}
       );
     }
   };

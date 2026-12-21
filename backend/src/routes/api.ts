@@ -1,3 +1,7 @@
+import { jobs, jobKey, type JobState } from "../scheduled.js";
+import type { KVNamespace } from "../cache/kv.js";
+import { standingsKey, validStandings } from "../modules/shared/datasets.js";
+import type { StandingsRow } from "../types/dto/index.js";
 import { Hono } from "hono";
 import { z } from "zod";
 import { getCurrentSeason } from "../config/season.js";
@@ -45,7 +49,7 @@ function parseWithSchema<T>(schema: z.ZodType<T>, value: unknown) {
   return parsed.data;
 }
 
-export function createApiRouter(services: AppServices) {
+export function createApiRouter(services: AppServices, kv?: KVNamespace) {
   const router = new Hono();
 
   // Let browsers reuse GET responses briefly instead of refetching on
@@ -64,20 +68,29 @@ export function createApiRouter(services: AppServices) {
     }
   });
 
-  router.get("/health", (c) => {
-    const season = getCurrentSeason();
-
+  router.get("/health", async (c) => {
+    c.header("Cache-Control", "no-store");
+    const standings = await services.cache.getCached<StandingsRow[]>(standingsKey());
+    const refresh = Object.fromEntries(await Promise.all(jobs.map(async job => {
+      try {
+        const record = await kv?.get<JobState>(jobKey(job), "json");
+        if (!record) return [job, null];
+        const { attempt, success, failure, error } = record;
+        return [job, { attempt, success, failure, lastFailureReason: error, calendar: record.calendar }];
+      } catch {
+        return [job, { status: "kv-read-failed" }];
+      }
+    })));
     return c.json({
-      ok: true,
-      app: "nba-api-local",
-      version: "1.0.0",
-      timestamp: new Date().toISOString(),
-      season,
-      seasonPhase: "regular-season",
-      status: "online",
-      cache: services.cache.getStats(),
-      providers: getProviderHealth(),
-      source: "local-nba-data"
+      ok: true, app: "nba-api", timestamp: new Date().toISOString(), season: getCurrentSeason(),
+      kvConfigured: Boolean(kv), refresh,
+      standings: standings && validStandings(standings.value) ? {
+        updatedAt: standings.updatedAt, stale: standings.stale,
+        ageSeconds: Math.floor((Date.now() - Date.parse(standings.updatedAt)) / 1000)
+      } : null,
+      isolateProviders: Object.fromEntries(Object.entries(getProviderHealth()).map(
+        ([name, { status, lastSuccessAt, lastErrorAt }]) => [name, { status, lastSuccessAt, lastErrorAt }]
+      ))
     });
   });
 
@@ -112,7 +125,8 @@ export function createApiRouter(services: AppServices) {
     try {
       return c.json(await services.home.getHome());
     } catch (error) {
-      throw error;
+      logProviderFailure("/home", error);
+      return c.json({ error: "Home data is temporarily unavailable." }, 503);
     }
   });
 
@@ -241,7 +255,10 @@ export function createApiRouter(services: AppServices) {
       }
 
       logProviderFailure("/calendar", error);
-      return c.json({ error: "Calendar data is temporarily unavailable." }, 503);
+      return c.json({
+        error: "Calendar data is temporarily unavailable.",
+        code: "CALENDAR_NO_USABLE_SNAPSHOT"
+      }, 503);
     }
   });
 

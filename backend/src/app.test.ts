@@ -67,7 +67,7 @@ describe("unavailable provider data", () => {
       const response = await api.fetch(new Request(`https://worker.test${path}`), {}, context);
 
       expect(response.status).toBe(503);
-      expect(await response.json()).toEqual({ error });
+      expect(await response.json()).toEqual(path === "/api/calendar" ? { error, code: "CALENDAR_NO_USABLE_SNAPSHOT" } : { error });
     }
   });
 });

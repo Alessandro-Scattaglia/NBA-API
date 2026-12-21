@@ -158,6 +158,23 @@ describe("calendar provider merge", () => {
     expect(state.stale).toBe(true); // ESPN chunks missing: partial, declared stale, not 503
   });
 
+  it("uses the full December chunk on an unfiltered request and preserves its timestamp", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-21T12:00:00Z"));
+    const cache = new MemoryCache();
+    const updatedAt = "2026-12-20T08:00:00Z";
+    await cache.set("espn-calendar:v2:2026-12-01:2026-12-31", [{
+      gameId: "future", dateTimeUtc: "2026-12-30T12:00:00Z",
+      homeTeam: { teamId: 1 }, awayTeam: { teamId: 2 }
+    }], 0, updatedAt);
+    const client = { getScheduleSnapshot: vi.fn().mockRejectedValue(new Error("down")) } as never;
+    const result = await loadCalendarRange({ client, cache });
+    expect(result.value.map(game => game.gameId)).toEqual(["future"]);
+    expect(result.updatedAt).toBe(updatedAt);
+    expect(result.stale).toBe(true);
+    expect(cache.getStats().keys).toContain("calendar:v8:2026-10-01:2027-07-31");
+  });
+
   it("refreshes exactly one monthly ESPN chunk on a forced full-season refresh", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-16T12:00:00Z"));
@@ -200,7 +217,7 @@ describe("calendar provider merge", () => {
     await cache.waitForRefreshes();
   });
 
-  it("requests the complete season range, including future games", async () => {
+  it("rejects a season with only out-of-chunk games", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-16T12:00:00Z"));
     let requested: [string, string] | undefined;
@@ -219,9 +236,8 @@ describe("calendar provider merge", () => {
       getScheduleSnapshot: async () => ({ leagueSchedule: { gameDates: [] } })
     } as never;
 
-    const state = await loadCalendarRange({ client, cache: new MemoryCache() }, seasonStartDate("2026-27"), seasonEndDate("2026-27"), true);
-    // ESPN is refreshed one monthly chunk at a time; the schedule snapshot
-    // provides the complete season base.
+    await expect(loadCalendarRange({ client, cache: new MemoryCache() }, undefined, undefined, true))
+      .rejects.toThrow("All calendar sources failed");
     expect(requested).toEqual(["2026-12-01", "2026-12-31"]);
   });
 

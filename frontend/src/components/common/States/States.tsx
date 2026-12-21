@@ -81,7 +81,7 @@ export function DataStamp({
   return (
     <div className="data-stamp">
       <span>Ultimo aggiornamento: {formatDateTimeWithSeconds(updatedAt)}</span>
-      {stale || dataStatus === "stale" ? (
+      {(stale && dataStatus !== "partial") || dataStatus === "stale" ? (
         <span className="badge badge-warning">Dati non aggiornati</span>
       ) : dataStatus === "partial" ? (
         <span className="badge badge-warning">Dati parziali</span>

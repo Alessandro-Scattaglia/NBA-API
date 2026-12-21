@@ -6,11 +6,18 @@ import { createNbaApiClient } from "../../nba-client/client.js";
 describe("home response deadline", () => {
   afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 
+  it("rejects a cold outage without manufacturing an update timestamp", async () => {
+    vi.spyOn(datasets, "loadStandings").mockRejectedValue(new Error("down"));
+    vi.spyOn(datasets, "loadCalendarRange").mockRejectedValue(new Error("down"));
+    vi.spyOn(datasets, "loadPlayerCatalog").mockRejectedValue(new Error("down"));
+    await expect(createHomeService({ client: createNbaApiClient() }).getHome()).rejects.toThrow("No home dataset");
+  });
+
   it("returns available data within two seconds when player and standings providers stall", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-11-30T12:00:00Z"));
     vi.spyOn(datasets, "loadCalendarRange").mockResolvedValue({
-      value: [], updatedAt: "2026-11-30T12:00:00Z", stale: false
+      value: [], partial: false, updatedAt: "2026-11-30T12:00:00Z", stale: false
     });
     let failStandings!: (error: Error) => void;
     let failPlayers!: (error: Error) => void;

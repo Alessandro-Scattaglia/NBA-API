@@ -26,7 +26,8 @@ export function createStandingsService(deps: ServiceDeps) {
         [
           "stats.nba.com/leaguestandings",
           "stats.nba.com/playoffpicture",
-          "cdn.nba.com/static/json/staticData/scheduleLeagueV2_1.json"
+          "stats.nba.com/scheduleleaguev2",
+          "site.api.espn.com standings"
         ],
         {
           season: getCurrentSeason(),
