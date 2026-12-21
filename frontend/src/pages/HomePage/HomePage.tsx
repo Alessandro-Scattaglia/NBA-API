@@ -37,7 +37,7 @@ export function HomePage() {
         <div className="home-section-heading">
           <div>
             <p className="eyebrow">Stagione regolare</p>
-            <h2>Classifica aggiornata</h2>
+            <h2>{standingsQuery.data?.meta.stale || standingsQuery.error ? "Classifica" : "Classifica aggiornata"}</h2>
           </div>
           <Link to="/standings" className="home-section-link">
             Vista completa
@@ -47,7 +47,7 @@ export function HomePage() {
         {standingsQuery.isLoading ? <LoadingState label="Sto caricando la classifica..." /> : null}
         {standingsQuery.data ? (
           <>
-          <DataStamp updatedAt={standingsQuery.data.meta.updatedAt} stale={standingsQuery.data.meta.stale} />
+          <DataStamp updatedAt={standingsQuery.data.meta.updatedAt} stale={standingsQuery.data.meta.stale || Boolean(standingsQuery.error)} />
           <div className="grid-2 home-standings-grid">
             <SurfaceCard title="Conference Ovest">
               <StandingsTable teams={standingsQuery.data.data.west} />
@@ -65,7 +65,7 @@ export function HomePage() {
       {!homeQuery.isLoading && !homeQuery.error && !data ? <EmptyState label="Nessun dato home disponibile." /> : null}
       {data && homeQuery.data ? (
       <>
-      <DataStamp updatedAt={homeQuery.data.meta.updatedAt} stale={homeQuery.data.meta.stale} />
+      <DataStamp updatedAt={homeQuery.data.meta.updatedAt} stale={homeQuery.data.meta.stale || Boolean(homeQuery.error)} dataStatus={homeQuery.data.meta.dataStatus} />
       {data.featuredGame ? (
         <SurfaceCard title="Partita in evidenza" subtitle="La sfida piu` rilevante del momento">
           <Link to={`/games/${data.featuredGame.gameId}`} className="game-card home-featured-game">
@@ -140,13 +140,13 @@ export function HomePage() {
 
       <div className="grid-2 home-games-layout">
         <SurfaceCard title="Partite di oggi">
-          {data.todayGames.length > 0 ? <GameList games={data.todayGames} /> : <EmptyState label="Oggi non risultano partite." />}
+          {data.todayGames.length > 0 ? <GameList games={data.todayGames} /> : <EmptyState label={homeQuery.data.meta.stale ? "Partite di oggi da verificare." : "Oggi non risultano partite."} />}
         </SurfaceCard>
         <SurfaceCard title="Prossime partite">
           {data.upcomingGames.length > 0 ? (
             <GameList games={data.upcomingGames} />
           ) : (
-            <EmptyState label="Non ci sono ancora partite in calendario in questo intervallo." />
+            <EmptyState label={homeQuery.data.meta.stale ? "Calendario da verificare." : "Non ci sono ancora partite in calendario in questo intervallo."} />
           )}
         </SurfaceCard>
       </div>

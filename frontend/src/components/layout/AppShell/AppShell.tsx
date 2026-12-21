@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
 import type { ReactNode } from "react";
+import nbaLogo from "./nba.svg";
 import "./AppShell.css";
 
 function SidebarIcon({ children }: { children: ReactNode }) {
@@ -10,8 +11,6 @@ function SidebarIcon({ children }: { children: ReactNode }) {
     </svg>
   );
 }
-
-const NBA_WIKIPEDIA_LOGO = "https://upload.wikimedia.org/wikipedia/en/0/03/National_Basketball_Association_logo.svg";
 
 const navItems = [
   {
@@ -102,6 +101,7 @@ const navItems = [
 ];
 
 export function AppShell() {
+  const [logoFailed, setLogoFailed] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
@@ -137,7 +137,7 @@ export function AppShell() {
         <div className="sidebar-header">
           <Link to="/" className="brand-mark" onClick={closeSidebar}>
             <span className="brand-logo" aria-hidden="true">
-              <img src={NBA_WIKIPEDIA_LOGO} alt="" className="brand-logo-image" />
+              {logoFailed ? <strong>NBA</strong> : <img src={nbaLogo} alt="" className="brand-logo-image" onError={() => setLogoFailed(true)} />}
             </span>
             <strong className="brand-title">NBA Dashboard</strong>
           </Link>

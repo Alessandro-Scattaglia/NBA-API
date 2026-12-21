@@ -31,7 +31,7 @@ export function createApp(bindings: WorkerEnv = {}, services = createServices(cr
           : undefined
     })
   );
-  app.route("/api", createApiRouter(services));
+  app.route("/api", createApiRouter(services, bindings.NBA_CACHE));
 
   app.notFound((c) => c.json({ error: "Not Found" }, 404));
   app.onError((error, c) => {

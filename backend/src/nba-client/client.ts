@@ -19,6 +19,7 @@ export interface NbaApiClient {
   getLeagueDashTeamStats(measureType?: "Base" | "Advanced"): Promise<unknown>;
   getTeamGameLog(teamId: number, seasonType?: string): Promise<unknown>;
   getLeagueStandings(): Promise<unknown>;
+  getEspnStandings?(): Promise<unknown>;
   getPlayoffPicture(): Promise<unknown>;
   getEspnScoreboardByDate?(gameDateIso: string, page?: number): Promise<unknown>;
   getEspnGameSummary?(eventId: string): Promise<unknown>;
@@ -381,7 +382,7 @@ export function createNbaApiClient(fetchImpl: FetchImpl = fetch, runtimeEnv = cr
             events?: unknown[];
             pageCount?: number;
           } | undefined;
-          if (!response) throw new Error("ESPN scoreboard client is unavailable.");
+          if (!Array.isArray(response?.events)) throw new Error("Invalid ESPN scoreboard response.");
           dateGames.push(...(response.events ?? []));
           pageCount = Number(response.pageCount ?? 1);
           page += 1;
@@ -492,6 +493,13 @@ export function createNbaApiClient(fetchImpl: FetchImpl = fetch, runtimeEnv = cr
       return requestJson(fetchImpl, url, STATS_HEADERS, runtimeEnv);
     },
 
+    getEspnStandings() {
+      const url = buildUrl("https://site.api.espn.com/apis/v2/sports/basketball/nba", "standings", {
+        season: String(Number(getCurrentSeason().slice(0, 4)) + 1)
+      });
+      return requestJson(fetchImpl, url, DEFAULT_HEADERS, runtimeEnv);
+    },
+
     getLeagueStandings() {
       const url = buildUrl(runtimeEnv.statsBaseUrl, "leaguestandings", {
         LeagueID: "00",
@@ -558,8 +566,6 @@ export function createNbaApiClient(fetchImpl: FetchImpl = fetch, runtimeEnv = cr
     }
   };
 }
-
-export const nbaApiClient = createNbaApiClient();
 
 function getTeamCode(teamId: number) {
   const codes: Record<number, string> = {

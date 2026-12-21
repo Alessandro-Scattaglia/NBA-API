@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createApp } from "./app.js";
 import { scheduled } from "./scheduled.js";
 
 function scoreboard(status: number, score: number, clock: string) {
@@ -26,6 +27,29 @@ function kvBinding() {
 
 describe("scheduled live synchronization", () => {
   afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+  it("retains sanitized failure and recovery across separate health requests", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-18T12:00:00Z"));
+    const env = { NBA_CACHE: kvBinding(), NBA_REQUEST_RETRIES: "0" };
+    const cron = { cron: "*/2 * * * *" };
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("private diagnostic detail")));
+    await scheduled(cron, env);
+    vi.advanceTimersByTime(120_000);
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(JSON.stringify(
+      String(url).includes("todaysScoreboard") ? scoreboard(2, 10, "9:00") : { events: [] }
+    ))));
+    await scheduled(cron, env);
+    const response = await createApp(env).request("/api/health");
+    const health = await response.text();
+    expect(health).not.toContain("private diagnostic detail");
+    expect(JSON.parse(health).refresh.live).toMatchObject({
+      attempt: "2026-11-18T12:02:00.000Z",
+      success: "2026-11-18T12:02:00.000Z",
+      failure: "2026-11-18T12:00:00.000Z",
+      lastFailureReason: "scoreboard"
+    });
+  });
 
   it("does not write repeated polling or clock-only changes and persists score at the five-minute interval", async () => {
     vi.useFakeTimers();

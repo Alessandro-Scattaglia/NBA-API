@@ -64,16 +64,17 @@ describe("standings schedule fallback", () => {
 
   it("preserves complete official standings when optional form enrichment fails", async () => {
     const client = createNbaApiClient();
+    client.getEspnStandings = async () => null;
     vi.spyOn(client, "getLeagueStandings").mockResolvedValue({
       resultSets: [{ headers: ["TEAM_ID", "WINS", "LOSSES", "PlayoffRank"], rowSet:
-        TEAM_DIRECTORY.map((team, index) => [team.teamId, 10, 5, index % 15 + 1]) }]
+        TEAM_DIRECTORY.map((team, index) => [team.teamId, index < 15 ? 10 : 5, index < 15 ? 5 : 10, TEAM_DIRECTORY.filter(t => t.conference === team.conference).indexOf(team) + 1]) }]
     });
     vi.spyOn(client, "getPlayoffPicture").mockRejectedValue(new Error("unavailable"));
     vi.spyOn(client, "getScheduleSnapshot").mockRejectedValue(new Error("unavailable"));
     const games = vi.spyOn(client, "getGamesSchedule").mockRejectedValue(new Error("unavailable"));
     const state = await loadStandings({ client, cache: new MemoryCache() });
     expect(state.value).toHaveLength(30);
-    expect(state.value.every((row) => row.wins === 10 && row.losses === 5)).toBe(true);
+    expect(state.value.every((row) => row.gamesPlayed === 15)).toBe(true);
     expect(client.getScheduleSnapshot).toHaveBeenCalledTimes(1);
     // Recent-results form enrichment is attempted before publishing "--".
     expect(games).toHaveBeenCalledTimes(1);
@@ -183,7 +184,7 @@ describe("standings schedule fallback", () => {
 describe("standings form regeneration", () => {
   const standingsResponse = (wins: number, losses: number) => ({
     resultSets: [{ headers: ["TEAM_ID", "WINS", "LOSSES", "PlayoffRank"], rowSet:
-      TEAM_DIRECTORY.map((team, index) => [team.teamId, wins, losses, index % 15 + 1]) }]
+      TEAM_DIRECTORY.map((team, index) => [team.teamId, index < 15 ? wins : losses, index < 15 ? losses : wins, TEAM_DIRECTORY.filter(t => t.conference === team.conference).indexOf(team) + 1]) }]
   });
   const previousRows = (wins: number, losses: number) => TEAM_DIRECTORY.map((team, index) => ({
     ...team, seed: index % 15 + 1, wins, losses, gamesPlayed: wins + losses,
@@ -198,6 +199,7 @@ describe("standings form regeneration", () => {
     vi.setSystemTime(new Date("2026-12-16T12:00:00Z"));
     try {
       const client = createNbaApiClient();
+      client.getEspnStandings = async () => null;
       vi.spyOn(client, "getLeagueStandings").mockResolvedValue(standingsResponse(10, 5));
       vi.spyOn(client, "getPlayoffPicture").mockRejectedValue(new Error("unavailable"));
       vi.spyOn(client, "getScheduleSnapshot").mockRejectedValue(new Error("unavailable"));
@@ -218,6 +220,44 @@ describe("standings form regeneration", () => {
     }
   });
 
+  it("revalidates identical standings across isolates and preserves the snapshot during outages", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-16T12:00:00Z"));
+    try {
+      const entries = new Map<string, string>();
+      const kv = {
+        async get<T>(key: string) { return entries.has(key) ? JSON.parse(entries.get(key)!) as T : null; },
+        async put(key: string, value: string) { entries.set(key, value); }
+      };
+      const client = createNbaApiClient();
+      client.getEspnStandings = async () => null;
+      const stats = vi.spyOn(client, "getLeagueStandings").mockRejectedValue(new Error("offline"));
+      vi.spyOn(client, "getPlayoffPicture").mockRejectedValue(new Error("offline"));
+      vi.spyOn(client, "getScheduleSnapshot").mockRejectedValue(new Error("offline"));
+      vi.spyOn(client, "getGamesSchedule").mockRejectedValue(new Error("offline"));
+      const read = async () => {
+        const cache = new MemoryCache(kv, true);
+        const result = await loadStandings({ client, cache });
+        await cache.waitForRefreshes();
+        return result;
+      };
+      await expect(read()).rejects.toThrow("No complete standings");
+      stats.mockResolvedValue(standingsResponse(10, 5));
+      const first = await read();
+      vi.advanceTimersByTime(16 * 60_000);
+      stats.mockRejectedValue(new Error("offline"));
+      expect(await read()).toEqual({ ...first, stale: true });
+      stats.mockResolvedValue(standingsResponse(10, 5));
+      expect(await read()).toEqual({ ...first, stale: true });
+      const renewed = await read();
+      expect(renewed.stale).toBe(false);
+      expect(renewed.updatedAt).not.toBe(first.updatedAt);
+      expect(renewed.value).toEqual(first.value);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("carries previous form over only when the record is unchanged", () => {
     const rows = previousRows(10, 5).map((row) => ({ ...row, streak: "--", lastTen: "--", homeRecord: "--" }));
     mergePreviousStandingsForm(rows, previousRows(10, 5));
@@ -225,6 +265,14 @@ describe("standings form regeneration", () => {
     const changed = previousRows(11, 5).map((row) => ({ ...row, streak: "--", lastTen: "--" }));
     mergePreviousStandingsForm(changed, previousRows(10, 5));
     expect(changed.every((row) => row.streak === "--")).toBe(true);
+  });
+
+  it("excludes preseason and the Cup championship from form", () => {
+    const [regular, preseason, cup] = completeSchedule();
+    const matches = [regular, { ...preseason, phase: "preseason" as const }, { ...cup, phase: "other" as const }];
+    const form = buildScheduleFormByTeam(matches);
+    expect(form.size).toBe(2);
+    expect(form.get(regular.homeTeam.teamId)?.lastTen).toBe("1-0");
   });
 
   it("never overwrites a valid streak with a missing one", () => {
@@ -241,6 +289,7 @@ describe("standings form regeneration", () => {
       const key = "standings-dataset:v6-2026-27-espn-fallback";
       await cache.set(key, previousRows(10, 5), 0, "2026-12-16T07:08:00Z");
       const client = createNbaApiClient();
+      client.getEspnStandings = async () => null;
       vi.spyOn(client, "getLeagueStandings").mockResolvedValue(standingsResponse(11, 5));
       vi.spyOn(client, "getPlayoffPicture").mockRejectedValue(new Error("unavailable"));
       vi.spyOn(client, "getScheduleSnapshot").mockRejectedValue(new Error("unavailable"));

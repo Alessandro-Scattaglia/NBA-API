@@ -43,7 +43,8 @@ export function createCalendarService(deps: ServiceDeps) {
         },
         state.updatedAt,
         state.stale,
-        ["ESPN scoreboard"]
+        ["ESPN scoreboard", "NBA Stats schedule", "NBA live"],
+        state.partial ? { dataStatus: "partial" } : {}
       );
     }
   };

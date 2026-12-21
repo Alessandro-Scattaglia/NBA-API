@@ -1,0 +1,15 @@
+name = "nba-api-local-preview"
+main = "src/index.ts"
+compatibility_date = "2026-11-02"
+workers_dev = false
+
+[vars]
+FRONTEND_ORIGIN = "http://127.0.0.1:5173"
+NBA_REQUEST_RETRIES = "0"
+
+[[kv_namespaces]]
+binding = "NBA_CACHE"
+id = "local-preview-only"
+
+[triggers]
+crons = []

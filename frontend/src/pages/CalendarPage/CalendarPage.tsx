@@ -252,7 +252,7 @@ export function CalendarPage() {
 
       {query.data && !query.isLoading ? (
         <>
-          <DataStamp updatedAt={query.data.meta.updatedAt} stale={query.data.meta.stale} />
+          <DataStamp updatedAt={query.data.meta.updatedAt} stale={query.data.meta.stale} dataStatus={query.data.meta.dataStatus} />
           {query.data.data.items.length > 0 ? (
             <SurfaceCard title="Programma giornaliero" subtitle="Tocca la partita per aprire il dettaglio completo">
               <CalendarDayList games={query.data.data.items} />
