@@ -1,4 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { MemoryCache } from "../../cache/memoryCache.js";
+import { getCurrentSeason } from "../../config/season.js";
+import { createNbaApiClient } from "../../nba-client/client.js";
+import { createPlayersService } from "./service.js";
+import { describe, expect, it, vi } from "vitest";
 import { getPlayerGameTeams, getResultFromWinnerFlag } from "./service.js";
 
 describe("player detail recent game result mapping", () => {
@@ -27,4 +31,37 @@ describe("player detail recent game team mapping", () => {
     expect(homeGame.awayTeam?.code).toBe("CLE");
     expect(unknownGame).toEqual({ homeTeam: null, awayTeam: null });
   });
+});
+
+it.each([
+  [203932, "Aaron Gordon", 1610612746, "LAC"],
+  [201939, "Stephen Curry", 1610612744, "GS"]
+] as const)("repairs an empty profile for %s and preserves scores on a failed refresh", async (playerId, fullName, teamId, code) => {
+  const cache = new MemoryCache();
+  const client = createNbaApiClient();
+  const base = { playerId, fullName, team: { teamId, code }, averages: { gamesPlayed: 23 } };
+  const key = `player-detail:v4:${getCurrentSeason()}:${playerId}`;
+  await cache.set(`players-catalog:v3-official-rosters:${getCurrentSeason()}`, [base], 60000);
+  await cache.set(key, { ...base, recentGames: [] }, 60000);
+  client.getCommonPlayerInfo = client.getPlayerGameLogs = async () => { throw new Error("403"); };
+  client.getEspnRoster = async () => ({ team: { abbreviation: code }, athletes: [{ id: "123", fullName }] });
+  client.getEspnTeamSchedule = async () => ({ events: [] });
+  const provider = vi.fn().mockResolvedValue({
+    labels: ["MIN", "REB", "AST", "BLK", "STL", "PTS"],
+    events: { "42": { gameDate: "2026-12-22T01:00Z", gameResult: "L", homeTeamId: "12",
+      homeTeamScore: "88", awayTeamScore: "126", team: { id: "12", abbreviation: code }, opponent: { abbreviation: "DEN" } } },
+    seasonTypes: [{ displayName: "2026-27 Regular Season", categories: [{ events: [
+      { eventId: "42", stats: ["23", "7", "1", "1", "0", "13"] }
+    ] }] }]
+  });
+  client.getEspnPlayerLog = provider;
+  const service = createPlayersService({ client, cache });
+  const first = await service.getPlayerDetail(playerId);
+  expect(provider).toHaveBeenCalledWith(123);
+  expect(first.data.recentGames).toMatchObject([{ gameId: "42", points: 13, rebounds: 7, homeScore: 88, awayScore: 126 }]);
+  await cache.set(key, first.data, 0, first.meta.updatedAt);
+  provider.mockRejectedValueOnce(new Error("timeout"));
+  const next = await service.getPlayerDetail(playerId);
+  expect(next.data.recentGames).toEqual(first.data.recentGames);
+  expect(next.meta).toMatchObject({ stale: true, updatedAt: first.meta.updatedAt });
 });

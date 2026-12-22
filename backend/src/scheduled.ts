@@ -14,6 +14,8 @@ export interface JobState {
   success?: string;
   failure?: string;
   error?: string;
+  warnings?: string[];
+  teamsRetryAt?: number;
   signature?: string;
   derivedAttempt?: string;
   calendar?: { updatedAt: string; games: number; partial: boolean };
@@ -32,11 +34,27 @@ export async function scheduled(controller: { cron?: string }, env: WorkerEnv) {
   const key = jobKey(job);
   const state: JobState = { ...await kv?.get<JobState>(key, "json"), attempt: new Date().toISOString() };
   const failures: string[] = [];
+  const warnings: string[] = [];
+  async function refreshTeams() {
+    try {
+      await loadTeamStats(deps, true);
+      delete state.teamsRetryAt;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      const status = message.match(/API (\d{3})/)?.[1];
+      warnings.push(status ? `teams-http-${status}` : /timeout|abort/i.test(message) ? "teams-timeout"
+        : /Empty|Partial|Invalid/.test(message) ? "teams-invalid" : /KV/.test(message) ? "teams-kv" : "teams-provider");
+      failures.push(error instanceof Error && error.message === "KV dataset write failed" ? "teams-kv" : "teams");
+      state.teamsRetryAt = Date.now() + 10 * 60_000;
+      console.warn("[scheduled] team stats unavailable", error instanceof Error ? error.message : error);
+    }
+  }
   async function check(name: string, operation: () => Promise<unknown>) {
     try {
       await operation();
     } catch (error) {
-      failures.push(error instanceof Error && error.message === "KV standings write failed" ? "standings-kv" : name);
+      const kvFailed = error instanceof Error && ["KV standings write failed", "KV dataset write failed"].includes(error.message);
+      failures.push(kvFailed ? `${name}-kv` : name);
     }
   }
 
@@ -51,16 +69,20 @@ export async function scheduled(controller: { cron?: string }, env: WorkerEnv) {
         state.derivedAttempt = state.attempt;
         await Promise.all([
           check("standings", () => loadStandings(deps, true)),
-          check("teams", () => loadTeamStats(deps, true)),
+          refreshTeams(),
           check("players", () => loadPlayerCatalog(deps, true))
         ]);
-        if (!failures.length) {
+        if (failures.every(name => name.startsWith("teams"))) {
           state.signature = signature;
           delete state.derivedAttempt;
         }
       } else if (finals.length && signature !== state.signature) {
         failures.push("retry-pending");
+      } else if (state.teamsRetryAt) {
+        if (Date.now() >= state.teamsRetryAt) await refreshTeams();
+        else failures.push("teams-retry-pending");
       }
+      if (results.nbaUnavailable) warnings.push("nba-live");
       if (results.liveSourceFailed || results.stale) failures.push("live-source");
     });
   } else if (job === "calendar") {
@@ -76,10 +98,11 @@ export async function scheduled(controller: { cron?: string }, env: WorkerEnv) {
   } else {
     await Promise.all([
       check("standings", () => loadStandings(deps, true)),
-      check("teams", () => loadTeamStats(deps, true)),
+      refreshTeams(),
       check("players", () => loadPlayerCatalog(deps, true))
     ]);
   }
+  state.warnings = warnings;
   await cache.waitForRefreshes();
   const finished = new Date().toISOString();
   if (failures.length) {

@@ -51,6 +51,34 @@ describe("scheduled live synchronization", () => {
     });
   });
 
+  it("reports NBA degradation and recovers team stats without reloading successful datasets", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-18T12:00:00Z"));
+    const kv = kvBinding();
+    const env = { NBA_CACHE: kv, NBA_REQUEST_RETRIES: "0" };
+    const cron = { cron: "*/2 * * * *" };
+    const key = "refresh:2026-27:live";
+    await kv.put(key, JSON.stringify({ teamsRetryAt: Date.now() }));
+    let down = true;
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("todaysScoreboard")) return new Response(null, { status: 403 });
+      if (url.includes("leaguedashteamstats")) {
+        if (down) return new Response(null, { status: 503 });
+        return Response.json({ resultSets: [{ headers: ["TEAM_ID", "PTS"], rowSet: [[1610612746, 112]] }] });
+      }
+      return Response.json({ events: [] });
+    });
+    vi.stubGlobal("fetch", fetcher);
+    await scheduled(cron, env);
+    expect(await kv.get(key)).toMatchObject({ error: "teams", warnings: expect.arrayContaining(["nba-live", "teams-http-503"]) });
+    down = false;
+    vi.advanceTimersByTime(600_000);
+    await scheduled(cron, env);
+    expect(await kv.get(key)).toMatchObject({ success: new Date().toISOString(), warnings: ["nba-live"] });
+    expect(fetcher.mock.calls.some(([url]) => /leaguestandings|playerindex/.test(String(url)))).toBe(false);
+  });
+
   it("does not write repeated polling or clock-only changes and persists score at the five-minute interval", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-11-18T12:00:00Z"));

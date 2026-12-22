@@ -39,7 +39,7 @@ export function createServices(runtimeEnv?: RuntimeEnv, client: NbaApiClient = c
   // Worst case at this site's traffic: a few hundred writes/day, below
   // the 1,000/day free-plan quota. Cron writes everything.
   const serviceCache = new MemoryCache(runtimeEnv?.cache, allowKvPut
-    ? { allowKvPut: true }
+    ? { allowKvPut: true, reportDatasetWriteFailures: true }
     : {
         allowKvPut: true,
         kvPutKeyFilter: (key) =>

@@ -62,6 +62,7 @@ const DEFAULT_RETENTION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface MemoryCacheOptions {
   allowKvPut?: boolean;
+  reportDatasetWriteFailures?: boolean;
   /** Restrict KV writes to matching keys (e.g. profiles only from HTTP). */
   kvPutKeyFilter?: (key: string) => boolean;
   /** LRU cap for the in-memory store. */
@@ -72,12 +73,14 @@ export class MemoryCache {
   private readonly store = new Map<string, CacheEntry<unknown>>();
   private readonly refreshInFlight = new Map<string, Promise<CacheEntry<unknown>>>();
   private readonly allowKvPut: boolean;
+  private readonly reportDatasetWriteFailures: boolean;
   private readonly kvPutKeyFilter?: (key: string) => boolean;
   private readonly maxEntries: number;
 
   constructor(private readonly kv?: KVNamespace, options: boolean | MemoryCacheOptions = false) {
     const normalized = typeof options === "boolean" ? { allowKvPut: options } : options;
     this.allowKvPut = normalized.allowKvPut ?? false;
+    this.reportDatasetWriteFailures = normalized.reportDatasetWriteFailures ?? false;
     this.kvPutKeyFilter = normalized.kvPutKeyFilter;
     this.maxEntries = normalized.maxEntries ?? 500;
   }
@@ -125,7 +128,9 @@ export class MemoryCache {
     const memorySignature = this.signatures.get(key);
     // A successful standings revalidation must renew expired KV freshness
     // even when no team has played since the previous check.
-    const renew = key.startsWith("standings-dataset:") || (key.startsWith("espn-calendar:") && freshTtlMs >= 600_000);
+    const renew = /^(players-catalog|player-detail|team-stats-dataset):/.test(key) ||
+      (key.startsWith("home-games:") && freshTtlMs >= 600_000) ||
+      key.startsWith("standings-dataset:") || (key.startsWith("espn-calendar:") && freshTtlMs >= 600_000);
     if (!renew && memorySignature === signature) return false;
     try {
       const previous = reviveMaps(await this.kv?.get<CacheEntry<unknown>>(key, "json")) as CacheEntry<unknown> | null;
@@ -167,6 +172,7 @@ export class MemoryCache {
         this.signatures.set(key, this.signature(value));
       } catch (error) {
         console.warn(`[cache] KV write failed for ${key}`);
+        if (this.reportDatasetWriteFailures && /^(players-catalog|team-stats-dataset):/.test(key)) throw new Error("KV dataset write failed");
         if (key.startsWith("standings-dataset:")) throw new Error("KV standings write failed");
       }
     }
@@ -200,6 +206,7 @@ export class MemoryCache {
         this.signatures.set(key, this.signature(value));
       } catch (error) {
         console.warn(`[cache] KV write failed for ${key}`);
+        if (this.reportDatasetWriteFailures && /^(players-catalog|team-stats-dataset):/.test(key)) throw new Error("KV dataset write failed");
         if (key.startsWith("standings-dataset:")) throw new Error("KV standings write failed");
       }
     }

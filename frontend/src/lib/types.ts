@@ -119,6 +119,8 @@ export interface PlayerSummary {
 }
 
 export interface PlayerRecentGame {
+  homeScore?: number;
+  awayScore?: number;
   gameId: string;
   gameDate: string;
   matchup: string;
