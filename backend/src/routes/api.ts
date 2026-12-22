@@ -76,7 +76,7 @@ export function createApiRouter(services: AppServices, kv?: KVNamespace) {
         const record = await kv?.get<JobState>(jobKey(job), "json");
         if (!record) return [job, null];
         const { attempt, success, failure, error } = record;
-        return [job, { attempt, success, failure, lastFailureReason: error, calendar: record.calendar }];
+        return [job, { attempt, success, failure, lastFailureReason: error, warnings: record.warnings, calendar: record.calendar }];
       } catch {
         return [job, { status: "kv-read-failed" }];
       }

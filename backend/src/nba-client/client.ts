@@ -22,6 +22,7 @@ export interface NbaApiClient {
   getEspnStandings?(): Promise<unknown>;
   getPlayoffPicture(): Promise<unknown>;
   getEspnScoreboardByDate?(gameDateIso: string, page?: number): Promise<unknown>;
+  getEspnPlayerLog?(id: number): Promise<unknown>;
   getEspnGameSummary?(eventId: string): Promise<unknown>;
   getEspnRoster?(teamId: number): Promise<unknown>;
   getEspnTeamSchedule?(teamId: number): Promise<unknown>;
@@ -527,6 +528,12 @@ export function createNbaApiClient(fetchImpl: FetchImpl = fetch, runtimeEnv = cr
         page
       });
       return requestJson(fetchImpl, url, DEFAULT_HEADERS, runtimeEnv, Math.max(runtimeEnv.requestTimeoutMs, 12_000));
+    },
+
+    getEspnPlayerLog(id: number) {
+      const url = buildUrl("https://site.web.api.espn.com/apis/common/v3/sports/basketball/nba",
+        `athletes/${id}/gamelog`, { season: String(Number(getCurrentSeason().slice(0, 4)) + 1) });
+      return requestJson(fetchImpl, url, DEFAULT_HEADERS, runtimeEnv, 3500);
     },
 
     getEspnGameSummary(eventId: string) {

@@ -1080,18 +1080,24 @@ export async function loadPlayerCatalog(deps: ServiceDeps, forceRefresh = false)
       const staleAverages = statsUnavailable ? previousById.get(player.playerId)?.averages : null;
       const averages = currentAverages ? { ...currentAverages } : staleAverages ?? null;
       let statisticsStale = !currentAverages && Boolean(staleAverages);
+      let leaderFallback = !currentAverages && Boolean(staleAverages);
       if (averages) {
         for (const metric of Object.keys(averages) as Array<keyof typeof averages>) {
           if (averages[metric] !== null) continue;
           const rosterMetric = player.averages?.[metric] ?? null;
           const cachedMetric = staleAverages?.[metric] ?? null;
           averages[metric] = rosterMetric ?? cachedMetric;
-          statisticsStale ||= rosterMetric === null && cachedMetric !== null;
+          const cachedOnly = rosterMetric === null && cachedMetric !== null;
+          statisticsStale ||= cachedOnly;
+          leaderFallback ||= cachedOnly && ["points", "rebounds", "assists", "gamesPlayed"].includes(metric);
         }
       }
       return {
         ...player,
         statisticsStale,
+        leaderStatsFallbackAt: leaderFallback
+          ? previousById.get(player.playerId)?.leaderStatsFallbackAt ?? previous?.updatedAt
+          : undefined,
         averages
       };
     }).sort((left, right) => left.fullName.localeCompare(right.fullName));
@@ -1099,7 +1105,10 @@ export async function loadPlayerCatalog(deps: ServiceDeps, forceRefresh = false)
   const state = await (forceRefresh
     ? getCache(deps).refresh(key, TTL.stats, loader, (players) => players.length > 0)
     : getCache(deps).getOrLoad(key, TTL.stats, loader));
-  return { ...state, stale: state.stale || state.value.some((player) => player.statisticsStale) };
+  const fallbackAt = state.value.map(player => player.leaderStatsFallbackAt)
+    .filter((date): date is string => Boolean(date)).sort()[0];
+  return { ...state, stale: state.stale || state.value.some((player) => player.statisticsStale),
+    leaders: { stale: state.stale || Boolean(fallbackAt), updatedAt: fallbackAt ?? state.updatedAt } };
 }
 
 export async function loadTeamStats(deps: ServiceDeps, forceRefresh = false) {
@@ -1111,7 +1120,15 @@ export async function loadTeamStats(deps: ServiceDeps, forceRefresh = false) {
     ]);
     const baseRows = baseResult.status === "fulfilled" ? mapStatsRows<StatsRow>(baseResult.value) : [];
     const advancedRows = advancedResult.status === "fulfilled" ? mapStatsRows<StatsRow>(advancedResult.value) : [];
-    const rows = baseRows.length > 0 ? baseRows : advancedRows;
+    if (!baseRows.length) {
+      throw baseResult.status === "rejected" ? baseResult.reason : new Error("Empty team base stats");
+    }
+    const previous = await getCache(deps).getCached<Map<number, TeamSeasonStats>>(key);
+    const rows = baseRows;
+    const ids = new Set(rows.map(row => getNumber(row, ["TEAM_ID", "TeamID"])));
+    if (ids.has(0) || (previous && [...previous.value.keys()].some(id => !ids.has(id)))) {
+      throw new Error("Partial team stats");
+    }
     const advancedByTeamId = new Map(
       advancedRows.map((row) => [getNumber(row, ["TEAM_ID"]), row])
     );
@@ -1120,6 +1137,7 @@ export async function loadTeamStats(deps: ServiceDeps, forceRefresh = false) {
       rows.map((row) => {
         const teamId = getNumber(row, ["TEAM_ID", "TeamID"]);
         const advancedRow = advancedByTeamId.get(teamId) ?? {};
+        const old = previous?.value.get(teamId);
         const pointsPerGame = getOptionalNumber(row, ["PTS", "PTS_PER_GAME", "PTS_PG"]);
         const plusMinus = getOptionalNumber(row, ["PLUS_MINUS", "PLUS_MINUS_PER_GAME"]);
         const opponentPointsPerGame =
@@ -1130,10 +1148,10 @@ export async function loadTeamStats(deps: ServiceDeps, forceRefresh = false) {
           opponentPointsPerGame: opponentPointsPerGame ?? 0,
           reboundsPerGame: round(getNumber(row, ["REB"])),
           assistsPerGame: round(getNumber(row, ["AST"])),
-          netRating: getOptionalNumber(advancedRow, ["NET_RATING"]),
-          offensiveRating: getOptionalNumber(advancedRow, ["OFF_RATING", "OFF_RTG", "OFFENSIVE_RATING"]),
-          defensiveRating: getOptionalNumber(advancedRow, ["DEF_RATING", "DEF_RTG", "DEFENSIVE_RATING"]),
-          pace: getOptionalNumber(advancedRow, ["PACE"]),
+          netRating: getOptionalNumber(advancedRow, ["NET_RATING"]) ?? old?.netRating ?? null,
+          offensiveRating: getOptionalNumber(advancedRow, ["OFF_RATING", "OFF_RTG", "OFFENSIVE_RATING"]) ?? old?.offensiveRating ?? null,
+          defensiveRating: getOptionalNumber(advancedRow, ["DEF_RATING", "DEF_RTG", "DEFENSIVE_RATING"]) ?? old?.defensiveRating ?? null,
+          pace: getOptionalNumber(advancedRow, ["PACE"]) ?? old?.pace ?? null,
           fgPct: getOptionalNumber(row, ["FG_PCT"], 100),
           threePct: getOptionalNumber(row, ["FG3_PCT"], 100)
         };
@@ -1318,7 +1336,8 @@ export async function loadTodayGames(deps: ServiceDeps, forceRefresh = false) {
   const key = `today-games:${getItalianDate()}`;
   const loader = async () => {
     const response = (await deps.client.getLiveScoreboard()) as { scoreboard?: { games?: Array<Record<string, unknown>> } };
-    return (response.scoreboard?.games ?? []).map((game) => mapLiveGame(game));
+    if (!Array.isArray(response.scoreboard?.games)) throw new Error("Invalid NBA live scoreboard");
+    return response.scoreboard.games.map((game) => mapLiveGame(game));
   };
   const cacheStore = getCache(deps);
   const cached = await cacheStore.getCached<GameSummary[]>(key);
@@ -1398,11 +1417,28 @@ export async function loadResultCheckGames(deps: ServiceDeps, italianDate: strin
     console.warn("[results] live scoreboard failed", error instanceof Error ? error.message : error);
     live = { value: [], updatedAt: new Date().toISOString(), stale: true };
   }
+  const nbaUnavailable = liveFailed || live.stale;
+  if (nbaUnavailable && deps.client.getEspnScoreboardByDate) {
+    try {
+      const response = await deps.client.getEspnScoreboardByDate(italianDate) as { events?: unknown[] };
+      const games = mapEspnScoreboardGames(response);
+      const easternDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/New_York" });
+      if (Array.isArray(response.events) && games.length === response.events.length &&
+          games.every(game => easternDate.format(new Date(game.dateTimeUtc)) === italianDate)) {
+        live = { value: games, updatedAt: new Date().toISOString(), stale: false };
+        liveFailed = false;
+      }
+    } catch {
+      console.warn("[results] ESPN current scoreboard failed");
+    }
+  }
   let previousDayGames: GameSummary[] = [];
   let previousDayFailed = false;
   try {
     if (deps.client.getEspnScoreboardByDate) {
-      previousDayGames = mapEspnScoreboardGames(await deps.client.getEspnScoreboardByDate(addCalendarDays(italianDate, -1)));
+      const response = await deps.client.getEspnScoreboardByDate(addCalendarDays(italianDate, -1)) as { events?: unknown[] };
+      if (!Array.isArray(response.events)) throw new Error("Invalid ESPN previous scoreboard");
+      previousDayGames = mapEspnScoreboardGames(response);
     }
   } catch (error) {
     previousDayFailed = true;
@@ -1440,7 +1476,7 @@ export async function loadResultCheckGames(deps: ServiceDeps, italianDate: strin
     const current = byId.get(key);
     if (!current || (game.status === "final" && current.status !== "final")) byId.set(key, game);
   }
-  return { ...live, value: Array.from(byId.values()), liveSourceFailed: liveFailed || (previousDayFailed && cdnFailed) };
+  return { ...live, value: Array.from(byId.values()), nbaUnavailable, liveSourceFailed: liveFailed || (previousDayFailed && cdnFailed) };
 }
 
 export async function loadScheduleSnapshotGames(deps: ServiceDeps, forceRefresh = false) {
@@ -1606,7 +1642,7 @@ function mergeCalendarGames(espnGames: GameSummary[], cdnGames: GameSummary[], l
     .sort((left, right) => left.dateTimeUtc.localeCompare(right.dateTimeUtc));
 }
 
-async function loadEspnGamesForRange(deps: ServiceDeps, range: CalendarChunk) {
+export async function loadEspnGamesForRange(deps: ServiceDeps, range: CalendarChunk) {
   let response: { data?: unknown[] };
   if (range.from === range.to && deps.client.getEspnScoreboardByDate) {
     // An Italian day can contain late US-Eastern games from the previous

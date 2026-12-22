@@ -67,6 +67,41 @@ function getEspnTeamReference(competitor: StatsRow | undefined): TeamReference |
   return getTeamReferenceByCode(String(team.abbreviation ?? ""));
 }
 
+function normalizeName(name: string) {
+  return name.normalize("NFD").replace(/[^a-zA-Z0-9]/g, "").toLowerCase();
+}
+
+interface EspnLog {
+  labels: string[];
+  events: Record<string, {
+    gameDate: string; gameResult: string; homeTeamId: string; homeTeamScore: string; awayTeamScore: string;
+    team: { id: string; abbreviation: string }; opponent: { abbreviation: string };
+  }>;
+  seasonTypes: Array<{ displayName: string; categories: Array<{ events: Array<{ eventId: string; stats: string[] }> }> }>;
+}
+
+export function mapPlayerLog(payload: unknown): PlayerRecentGame[] {
+  const log = payload as EspnLog;
+  const games = new Map<string, PlayerRecentGame>();
+  for (const season of log.seasonTypes) {
+    if (!/regular season|playoffs|play-in|postseason/i.test(season.displayName)) continue;
+    for (const { eventId, stats } of season.categories.flatMap(category => category.events)) {
+      const event = log.events[eventId];
+      if (!event || !["W", "L"].includes(event.gameResult) || !Number.isFinite(Date.parse(event.gameDate))) continue;
+      const stat = (key: string) => Number(stats[log.labels.indexOf(key)] || NaN);
+      const line = { minutes: stat("MIN"), points: stat("PTS"), assists: stat("AST"),
+        rebounds: stat("REB"), steals: stat("STL"), blocks: stat("BLK") };
+      const homeScore = Number(event.homeTeamScore);
+      const awayScore = Number(event.awayTeamScore);
+      if (!Object.values(line).every(Number.isFinite) || !(homeScore > 0 && awayScore > 0)) continue;
+      const matchup = `${event.team.abbreviation} ${event.team.id === event.homeTeamId ? "vs" : "@"} ${event.opponent.abbreviation}`;
+      games.set(eventId, { gameId: eventId, gameDate: new Date(event.gameDate).toISOString(),
+        matchup, ...getPlayerGameTeams(matchup), homeScore, awayScore, result: event.gameResult, ...line });
+    }
+  }
+  return [...games.values()].sort((a, b) => b.gameDate.localeCompare(a.gameDate)).slice(0, 5);
+}
+
 export function createPlayersService(deps: ServiceDeps) {
   return {
     async getPlayers(filters: PlayerFilters): Promise<ApiEnvelope<PlayersResponse>> {
@@ -103,8 +138,15 @@ export function createPlayersService(deps: ServiceDeps) {
     },
 
     async getPlayerDetail(playerId: number): Promise<ApiEnvelope<PlayerDetail>> {
-      const state = await (deps.cache ?? cache).getOrLoad(`player-detail:v4:${getCurrentSeason()}:${playerId}`, TTL.profile, async () => {
+      const store = deps.cache ?? cache;
+      const key = `player-detail:v4:${getCurrentSeason()}:${playerId}`;
+      const previous = await store.getCached<PlayerDetail>(key);
+      const missing = (detail: PlayerDetail) => !detail.recentGames.length && (detail.averages?.gamesPlayed ?? 0) > 0;
+      let catalogUpdatedAt = "";
+      let incomplete: PlayerDetail | undefined;
+      const load = async () => {
         const catalogState = await loadPlayerCatalog(deps);
+        catalogUpdatedAt = catalogState.updatedAt;
         const base = catalogState.value.find((player) => player.playerId === playerId);
         if (!base) {
           throw new Error(`Player ${playerId} not found`);
@@ -129,10 +171,10 @@ export function createPlayersService(deps: ServiceDeps) {
               getInfoValue(row, ["DISPLAY_FIRST_LAST", "BIRTHDATE", "BIRTH_DATE", "COUNTRY"]).length > 0
             ) ?? mapStatsRows<StatsRow>(infoResult.value)[0] ?? {}
           : {};
-        const normalizedName = base.fullName.trim().toLowerCase();
+        const normalizedName = normalizeName(base.fullName);
         const rosterAthlete = rosterResult.status === "fulfilled"
           ? rosterResult.value.athletes.find((athlete) =>
-              athlete.fullName.trim().toLowerCase() === normalizedName
+              normalizeName(athlete.fullName) === normalizedName
             )
           : undefined;
         const rosterPosition = rosterAthlete?.position as Record<string, unknown> | undefined;
@@ -145,12 +187,13 @@ export function createPlayersService(deps: ServiceDeps) {
           return dateB - dateA;
         });
 
-        let recentGames = allGameLogs
+        let recentGames: PlayerRecentGame[] = allGameLogs
+          .filter(row => Number.isFinite(Date.parse(String(row.GAME_DATE))) && (row.GAME_ID || row.Game_ID))
           .slice(0, 5)
           .map((row) => {
             const matchup = String(row.MATCHUP ?? "");
             return {
-              gameId: String(row.GAME_ID ?? ""),
+              gameId: String(row.GAME_ID ?? row.Game_ID ?? ""),
               gameDate: new Date(String(row.GAME_DATE ?? new Date().toISOString())).toISOString(),
               matchup,
               ...getPlayerGameTeams(matchup),
@@ -164,9 +207,16 @@ export function createPlayersService(deps: ServiceDeps) {
             };
           });
 
+        if (rosterAthlete && deps.client.getEspnPlayerLog) {
+          const log = await cap(deps.client.getEspnPlayerLog(rosterAthlete.id), "ESPN player log")
+            .then(mapPlayerLog).catch(() => []);
+          if (log.length && log.length >= recentGames.length &&
+              (!recentGames.length || log[0].gameDate >= recentGames[0].gameDate)) recentGames = log;
+        }
+
         if (recentGames.length === 0 && base.team && deps.client.getEspnTeamSchedule && deps.client.getEspnGameSummary) {
           const scheduleResult = await Promise.allSettled([
-            deps.client.getEspnTeamSchedule(base.team.teamId)
+            cap(deps.client.getEspnTeamSchedule(base.team.teamId), "ESPN schedule")
           ]);
           const events = scheduleResult[0].status === "fulfilled"
             ? ((scheduleResult[0].value as { events?: Array<Record<string, unknown>> }).events ?? [])
@@ -180,9 +230,8 @@ export function createPlayersService(deps: ServiceDeps) {
             .sort((left, right) => String(right.date ?? "").localeCompare(String(left.date ?? "")))
             .slice(0, 5);
           const summaries = await Promise.allSettled(
-            completedEvents.map((event) => deps.client.getEspnGameSummary!(String(event.id)))
+            completedEvents.map((event) => cap(deps.client.getEspnGameSummary!(String(event.id)), "ESPN summary"))
           );
-          const normalizedName = base.fullName.trim().toLowerCase();
           recentGames = summaries.flatMap((summary, index) => {
             if (summary.status !== "fulfilled") {
               return [];
@@ -190,26 +239,12 @@ export function createPlayersService(deps: ServiceDeps) {
             const payload = summary.value as {
               boxscore?: { players?: Array<Record<string, unknown>> };
             };
-            const playerGroup = payload.boxscore?.players?.find((group) =>
-              ((group.statistics as Array<Record<string, unknown>> | undefined) ?? []).some((stat) =>
-                ((stat.athletes as Array<Record<string, unknown>> | undefined) ?? []).some((athlete) =>
-                  String((athlete.athlete as Record<string, unknown> | undefined)?.displayName ?? "")
-                    .trim()
-                    .toLowerCase() === normalizedName
-                )
-              )
-            );
-            const athlete = ((playerGroup?.statistics as Array<Record<string, unknown>> | undefined) ?? [])
-              .flatMap((stat) => (stat.athletes as Array<Record<string, unknown>> | undefined) ?? [])
-              .find((candidate) =>
-                String((candidate.athlete as Record<string, unknown> | undefined)?.displayName ?? "")
-                  .trim()
-                  .toLowerCase() === normalizedName
-              ) as Record<string, unknown> | undefined;
-            if (!athlete) {
-              return [];
-            }
-            const stats = (athlete.stats as string[] | undefined) ?? [];
+            const athlete = payload.boxscore?.players
+              ?.flatMap(group => (group.statistics as StatsRow[] | undefined) ?? [])
+              .flatMap(stat => (stat.athletes as StatsRow[] | undefined) ?? [])
+              .find(candidate => normalizeName(String((candidate.athlete as StatsRow)?.displayName ?? "")) === normalizedName);
+            const stats = athlete?.stats as string[] | undefined;
+            if (athlete?.didNotPlay || !stats?.length || stats.length < 10) return [];
             const competition = (completedEvents[index].competitions as Array<Record<string, unknown>> | undefined)?.[0];
             const competitors = (competition?.competitors as Array<Record<string, unknown>> | undefined) ?? [];
             const homeCompetitor = competitors.find((competitor) => competitor.homeAway === "home");
@@ -218,7 +253,10 @@ export function createPlayersService(deps: ServiceDeps) {
               String((competitor.team as Record<string, unknown> | undefined)?.abbreviation ?? "").toLowerCase() ===
               base.team?.code.toLowerCase()
             );
+            const score = (team?: StatsRow) => Number((team?.score as StatsRow)?.value ?? team?.score) || undefined;
             return [{
+              homeScore: score(homeCompetitor),
+              awayScore: score(awayCompetitor),
               gameId: String(completedEvents[index].id ?? ""),
               gameDate: new Date(String(completedEvents[index].date ?? new Date().toISOString())).toISOString(),
               matchup: String(completedEvents[index].name ?? ""),
@@ -235,32 +273,58 @@ export function createPlayersService(deps: ServiceDeps) {
           });
         }
 
+        const old = previous?.value.recentGames ?? [];
+        if (old.length > recentGames.length || (old.length && old[0].gameDate > recentGames[0]?.gameDate)) {
+          throw new Error("Incomplete player game log");
+        }
+        for (const game of recentGames) {
+          const saved = old.find(entry => entry.gameId === game.gameId);
+          if (saved) {
+            game.homeScore ??= saved.homeScore;
+            game.awayScore ??= saved.awayScore;
+          }
+        }
+        const prior = previous?.value;
         const birthDate =
           getInfoValue(info, ["BIRTHDATE", "BIRTH_DATE"]) ||
           getInfoValue((rosterAthlete ?? {}) as StatsRow, ["birthDate", "dateOfBirth"]) ||
-          null;
+          prior?.birthDate || null;
         const draftParts = [
           getInfoValue(info, ["DRAFT_YEAR"]) ? `Anno ${getInfoValue(info, ["DRAFT_YEAR"])}` : "",
           getInfoValue(info, ["DRAFT_ROUND"]) ? `Round ${getInfoValue(info, ["DRAFT_ROUND"])}` : "",
           getInfoValue(info, ["DRAFT_NUMBER"]) ? `Pick ${getInfoValue(info, ["DRAFT_NUMBER"])}` : ""
         ].filter(Boolean);
 
-        return {
+        const detail = {
           ...base,
+          averages: base.averages ?? prior?.averages ?? null,
           position: base.position ?? (String(rosterPosition?.abbreviation ?? "") || null),
           height: base.height ?? (String(rosterAthlete?.displayHeight ?? "") || null),
           weight: base.weight ?? (String(rosterAthlete?.displayWeight ?? "") || null),
           birthDate,
           age: calculateAge(birthDate),
-          country: getInfoValue(info, ["COUNTRY", "COUNTRY_CODE"]) || null,
-          school: getInfoValue(info, ["SCHOOL", "COLLEGE"]) || null,
-          experience: getInfoValue(info, ["SEASON_EXP", "EXPERIENCE"]) || null,
-          draft: draftParts.length > 0 ? draftParts.join(" - ") : null,
+          country: getInfoValue(info, ["COUNTRY", "COUNTRY_CODE"]) || prior?.country || null,
+          school: getInfoValue(info, ["SCHOOL", "COLLEGE"]) || prior?.school || null,
+          experience: getInfoValue(info, ["SEASON_EXP", "EXPERIENCE"]) || prior?.experience || null,
+          draft: draftParts.length > 0 ? draftParts.join(" - ") : prior?.draft || null,
           recentGames
         } satisfies PlayerDetail;
-      });
+        if (missing(detail)) {
+          incomplete = detail;
+          throw new Error("Player games unavailable");
+        }
+        return detail;
+      };
+      const state = previous && !previous.stale && !missing(previous.value)
+        ? previous
+        : await store.refresh(key, TTL.profile, load).catch(error => {
+            if (!previous && incomplete) return { value: incomplete, stale: true, updatedAt: catalogUpdatedAt };
+            if (!previous) throw error;
+            return { ...previous, stale: true };
+          });
 
-      return toEnvelope(state.value, state.updatedAt, state.stale, [
+      return toEnvelope(state.value, state.updatedAt, state.stale || missing(state.value), [
+        "site.web.api.espn.com/gamelog",
         "stats.nba.com/commonplayerinfo",
         "stats.nba.com/playergamelogs"
       ]);

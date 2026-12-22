@@ -130,6 +130,7 @@ describe("current player rosters", () => {
     await deps.cache.waitForRefreshes();
     const recovered = await loadPlayerCatalog(deps);
     expect(recovered.stale).toBe(true);
+    expect(recovered.leaders).toEqual({ stale: true, updatedAt: previous.updatedAt });
     expect(recovered.value.find((player) => player.playerId === 100)?.averages)
       .toEqual(previous.value.find((player) => player.playerId === 100)?.averages);
     expect(recovered.value).toHaveLength(30);

@@ -22,6 +22,7 @@ export interface TeamReference {
 export interface PlayerSummary {
   playerId: number;
   statisticsStale?: boolean;
+  leaderStatsFallbackAt?: string;
   firstName: string;
   lastName: string;
   fullName: string;
@@ -35,6 +36,8 @@ export interface PlayerSummary {
 }
 
 export interface PlayerRecentGame {
+  homeScore?: number;
+  awayScore?: number;
   gameId: string;
   gameDate: string;
   matchup: string;
