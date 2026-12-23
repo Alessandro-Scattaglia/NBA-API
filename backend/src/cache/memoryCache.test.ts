@@ -202,3 +202,20 @@ describe("MemoryCache with KV", () => {
   });
 
 });
+
+describe("getOrLoadFresh", () => {
+  it("waits for refresh instead of serving stale first", async () => {
+    const cache = new MemoryCache();
+    await cache.set("k", ["old"], 0);
+    const state = await cache.getOrLoadFresh("k", 60_000, async () => ["new"], () => true, 1_000);
+    expect(state.value).toEqual(["new"]);
+    expect(state.stale).toBe(false);
+  });
+  it("falls back to stale on refresh failure", async () => {
+    const cache = new MemoryCache();
+    await cache.set("k", ["old"], 0);
+    const state = await cache.getOrLoadFresh("k", 60_000, async () => { throw new Error("down"); }, () => true, 1_000);
+    expect(state.value).toEqual(["old"]);
+    expect(state.stale).toBe(true);
+  });
+});

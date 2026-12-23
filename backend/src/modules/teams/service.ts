@@ -272,7 +272,7 @@ export function createTeamsService(deps: ServiceDeps) {
     async getTeamDetail(teamId: number): Promise<ApiEnvelope<TeamDetail>> {
       // v5: v4 entries were cached with null recent-game scores (ESPN
       // team-schedule score object) and a 12h fresh TTL.
-      const state = await (deps.cache ?? cache).getOrLoad(`team-detail:v5:${getCurrentSeason()}:${teamId}`, TTL.profile, async () => {
+      const state = await (deps.cache ?? cache).getOrLoadFresh(`team-detail:v6:${getCurrentSeason()}:${teamId}`, TTL.profile, async () => {
         // Enrichment sources are capped: NBA Stats regularly hangs to the
         // 6s provider timeout, and Promise.allSettled would otherwise wait
         // for the slowest failure (~13s with retry) even though ESPN +
@@ -373,7 +373,7 @@ export function createTeamsService(deps: ServiceDeps) {
         } satisfies TeamDetail;
         // Never cache a detail with no games at all: that is a provider
         // outage snapshot, and serving it stale would hide the recovery.
-      }, true, (detail) => detail.recentGames.length + detail.upcomingGames.length > 0);
+      }, (detail) => detail.recentGames.length + detail.upcomingGames.length > 0, 5_000);
 
       return toEnvelope(state.value, state.updatedAt, state.stale, [
         "stats.nba.com/leaguestandings",

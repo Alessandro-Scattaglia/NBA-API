@@ -67,6 +67,7 @@ export function getSeasonPhase(date = new Date(), season = resolveSeason(date)):
   const preseasonStart = new Date(Date.UTC(startYear, 8, 1));
   const regularSeasonStart = new Date(Date.UTC(startYear, 9, 1));
   const nbaCupStart = new Date(Date.UTC(startYear, 10, 1));
+  const nbaCupEnd = new Date(Date.UTC(startYear, 11, 20));
   const playInStart = new Date(Date.UTC(startYear + 1, 3, 10));
   const playoffsStart = new Date(Date.UTC(startYear + 1, 3, 15));
   const offseasonStart = new Date(Date.UTC(startYear + 1, 6, 1));
@@ -79,8 +80,11 @@ export function getSeasonPhase(date = new Date(), season = resolveSeason(date)):
     return "regular-season";
   }
 
-  if (currentDate >= nbaCupStart && currentDate < playInStart) {
+  if (currentDate >= nbaCupStart && currentDate < nbaCupEnd) {
     return "nba-cup";
+  }
+  if (currentDate >= nbaCupEnd && currentDate < playInStart) {
+    return "regular-season";
   }
 
   if (currentDate >= playInStart && currentDate < playoffsStart) {

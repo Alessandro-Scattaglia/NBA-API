@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.js";
-import { scheduled } from "./scheduled.js";
+import { scheduled, shouldWriteJobState } from "./scheduled.js";
 
 function scoreboard(status: number, score: number, clock: string) {
   return { scoreboard: { games: [{
@@ -136,5 +136,18 @@ describe("scheduled live synchronization", () => {
     expect(kv.puts.length).toBeGreaterThanOrEqual(beforeFinal + 1);
     const derived = kv.puts.filter((item) => /standings-dataset|team-stats-dataset|players-catalog/.test(item.key));
     expect(new Set(derived.map((item) => item.key)).size).toBe(derived.length);
+  });
+});
+
+describe("shouldWriteJobState KV throttling", () => {
+  const base = { attempt: "2026-12-23T12:00:00.000Z", success: "2026-12-23T12:00:00.000Z" };
+  it("skips unchanged success two minutes later", () => {
+    expect(shouldWriteJobState(base, { ...base, attempt: "2026-12-23T12:02:00.000Z", success: "2026-12-23T12:02:00.000Z" })).toBe(false);
+  });
+  it("writes on failure, signature change and heartbeat", () => {
+    expect(shouldWriteJobState(base, { ...base, attempt: "2026-12-23T12:02:00.000Z", failure: "2026-12-23T12:02:00.000Z", error: "live-source" })).toBe(true);
+    expect(shouldWriteJobState(base, { ...base, attempt: "2026-12-23T12:02:00.000Z", signature: "abc" })).toBe(true);
+    expect(shouldWriteJobState(base, { ...base, attempt: "2026-12-23T12:31:00.000Z", success: "2026-12-23T12:31:00.000Z" })).toBe(true);
+    expect(shouldWriteJobState(undefined, base)).toBe(true);
   });
 });

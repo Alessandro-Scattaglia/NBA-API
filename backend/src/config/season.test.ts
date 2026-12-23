@@ -34,6 +34,8 @@ describe("season detection", () => {
 
   it("reports the season phase from the date", () => {
     expect(getSeasonPhase(new Date("2026-10-02T00:00:00Z"))).toBe("regular-season");
+    expect(getSeasonPhase(new Date("2026-12-23T00:00:00Z"))).toBe("regular-season");
+    expect(getSeasonPhase(new Date("2026-11-15T00:00:00Z"))).toBe("nba-cup");
     expect(getSeasonPhase(new Date("2026-08-15T00:00:00Z"))).toBe("offseason");
   });
 
