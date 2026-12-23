@@ -338,6 +338,34 @@ export class MemoryCache {
     }
   }
 
+  /**
+   * Like getOrLoad, but when the cached value is stale, wait briefly for
+   * the refresh instead of serving the old snapshot first. In Workers a
+   * fire-and-forget background refresh often dies with the request, which
+   * produced the "first response old, second fresh" pattern. Falls back
+   * to the stale value on timeout/error.
+   */
+  async getOrLoadFresh<T>(
+    key: string,
+    freshTtlMs: number,
+    loader: () => Promise<T>,
+    validate: (value: T) => boolean = isUsableValue,
+    budgetMs = 4_000
+  ): Promise<CacheState<T>> {
+    const cached = await this.getCached<T>(key);
+    if (cached && !cached.stale && this.isValidValue(cached.value, validate)) return cached;
+    if (!cached) return this.getOrLoad(key, freshTtlMs, loader, true, validate);
+    try {
+      const entry = await Promise.race([
+        this.startRefresh(key, freshTtlMs, loader, validate, DEFAULT_RETENTION_TTL_MS, true),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("fresh-wait timeout")), budgetMs))
+      ]);
+      return { value: entry.value, updatedAt: entry.updatedAt, stale: false };
+    } catch {
+      return cached;
+    }
+  }
+
   async refresh<T>(
     key: string,
     freshTtlMs: number,

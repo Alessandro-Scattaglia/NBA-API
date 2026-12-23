@@ -20,6 +20,25 @@ export interface JobState {
   derivedAttempt?: string;
   calendar?: { updatedAt: string; games: number; partial: boolean };
 }
+/**
+ * Persist job state only when something meaningful changed, or as a
+ * 30-minute heartbeat. Writing on every live invocation (every 2 min)
+ * burned ~720 of the 1,000 free KV writes/day for a timestamp bump.
+ */
+export function shouldWriteJobState(previous: JobState | undefined, next: JobState) {
+  if (!previous?.attempt) return true;
+  const meaningful = (state: JobState) => JSON.stringify({
+    error: state.error ?? null,
+    signature: state.signature ?? null,
+    derivedAttempt: state.derivedAttempt ?? null,
+    teamsRetryAt: state.teamsRetryAt ?? null,
+    calendar: state.calendar ?? null,
+    failed: Boolean(state.failure) && (!state.success || (state.failure ?? "") > state.success)
+  });
+  if (meaningful(previous) !== meaningful(next)) return true;
+  return Date.parse(next.attempt) - Date.parse(previous.attempt) >= 30 * 60_000;
+}
+
 export function jobKey(job: Job) {
   return `refresh:${getCurrentSeason()}:${job}`;
 }
@@ -32,7 +51,8 @@ export async function scheduled(controller: { cron?: string }, env: WorkerEnv) {
   const deps = { client, cache, runtimeEnv, allowKvPut: true };
   const kv = env.NBA_CACHE;
   const key = jobKey(job);
-  const state: JobState = { ...await kv?.get<JobState>(key, "json"), attempt: new Date().toISOString() };
+  const previousState = await kv?.get<JobState>(key, "json") ?? undefined;
+  const state: JobState = { ...previousState, attempt: new Date().toISOString() };
   const failures: string[] = [];
   const warnings: string[] = [];
   async function refreshTeams() {
@@ -112,6 +132,9 @@ export async function scheduled(controller: { cron?: string }, env: WorkerEnv) {
   } else {
     state.success = finished;
   }
-  // One write per invocation, separate keys for overlapping midnight jobs.
-  await kv?.put(key, JSON.stringify(state));
+  // Separate keys for overlapping midnight jobs; write only on change or
+  // heartbeat (see shouldWriteJobState) to stay well under KV free writes.
+  if (shouldWriteJobState(previousState, state)) {
+    await kv?.put(key, JSON.stringify(state));
+  }
 }

@@ -401,11 +401,13 @@ function BtConference({ snap, side }: { snap: PostseasonConferenceSnapshot; side
 function PlayoffBracketShowcase({
   season, east, west,
   playoffGames = [],
+  playoffsStarted = false,
 }: {
   season: string;
   east: PostseasonConferenceSnapshot;
   west: PostseasonConferenceSnapshot;
   playoffGames?: GameSummary[];
+  playoffsStarted?: boolean;
 }) {
   const finalsSummary = getFinalsSummary(playoffGames, east, west);
   const finalsChampion = finalsSummary?.finished ? finalsSummary.champion : null;
@@ -413,7 +415,7 @@ function PlayoffBracketShowcase({
   return (
     <SurfaceCard
       title={`Tabellone Playoff NBA ${season}`}
-      subtitle={finalsChampion ? `Finali concluse: ${finalsChampion.code} campione NBA` : "Primo turno in corso · Conf. Semifinals, Finals e NBA Finals in attesa dei risultati"}
+      subtitle={finalsChampion ? `Finali concluse: ${finalsChampion.code} campione NBA` : playoffsStarted ? "Primo turno in corso · Conf. Semifinals, Finals e NBA Finals in attesa dei risultati" : "Proiezione in base alla classifica attuale · i playoff non sono ancora iniziati"}
     >
       <div className="bt-bracket">
         <p className="bt-super-title">Playoffs {season}</p>
@@ -667,15 +669,26 @@ export function PlayoffsPage() {
             </div>
           </div>
 
-          <PlayoffBracketShowcase season={query.data.data.season} east={query.data.data.east} west={query.data.data.west} playoffGames={query.data.data.playoffGames} />
+          <PlayoffBracketShowcase season={query.data.data.season} east={query.data.data.east} west={query.data.data.west} playoffGames={query.data.data.playoffGames} playoffsStarted={playoffsStarted} />
 
           {getFinalsSummary(query.data.data.playoffGames, query.data.data.east, query.data.data.west) ? (
             <FinalsOutcomeCard summary={getFinalsSummary(query.data.data.playoffGames, query.data.data.east, query.data.data.west)!} />
           ) : null}
 
+          <SurfaceCard title="Date chiave postseason" subtitle="Dal calendario ufficiale restituito dall'API">
+            <div className="stats-grid">
+              {query.data.data.keyDates.map((date) => (
+                <div className="stat-box" key={date.key}>
+                  <span>{date.label}</span>
+                  <strong>{formatCalendarHeading(date.startDate)}{date.endDate && date.endDate !== date.startDate ? ` – ${formatCalendarHeading(date.endDate)}` : ""}</strong>
+                </div>
+              ))}
+            </div>
+          </SurfaceCard>
+
           <div className="stats-grid">
-            <div className="stat-box"><span>Già qualificate</span><strong>{query.data.data.overview.directQualifiedTeams}</strong></div>
-            <div className="stat-box"><span>Squadre Play-In</span><strong>{query.data.data.overview.playInTeams}</strong></div>
+            <div className="stat-box"><span>{playoffsStarted ? "Già qualificate" : "In zona playoff diretta (proiezione)"}</span><strong>{query.data.data.overview.directQualifiedTeams}</strong></div>
+            <div className="stat-box"><span>{playoffsStarted ? "Squadre Play-In" : "In zona Play-In (proiezione)"}</span><strong>{query.data.data.overview.playInTeams}</strong></div>
             <div className="stat-box"><span>Serie definite</span><strong>{query.data.data.overview.confirmedFirstRoundSeries}</strong></div>
             <div className="stat-box">
               <span>Partite schedulate</span>
@@ -687,7 +700,7 @@ export function PlayoffsPage() {
             title="Calendario Playoff"
             subtitle="Versione dedicata ai playoff con lo stesso layout della pagina Calendario."
             games={query.data.data.playoffGames}
-            emptyLabel="Il calendario playoff non è ancora disponibile nell'API."
+            emptyLabel={playoffsStarted ? "Il calendario playoff non è ancora disponibile nell'API." : "Le partite playoff saranno disponibili a ridosso dell'inizio della postseason; vedi le date chiave qui sopra."}
           />
         </div>
       ) : null}

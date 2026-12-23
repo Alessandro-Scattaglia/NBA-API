@@ -1509,12 +1509,12 @@ export async function loadEspnTeamScheduleGames(deps: ServiceDeps, teamId: numbe
   const key = `espn-team-schedule:v2:${getCurrentSeason()}:${teamId}`;
   try {
     const state = await withTimeout(
-      getCache(deps).getOrLoad(
+      getCache(deps).getOrLoadFresh(
         key,
         TTL.calendar,
         async () => mapEspnScoreboardGames(await deps.client.getEspnTeamSchedule!(teamId)),
-        true,
-        (games) => games.length > 0
+        (games) => games.length > 0,
+        6_000
       ),
       12_000,
       "ESPN team schedule"
@@ -1735,11 +1735,18 @@ export async function loadCalendarRange(deps: ServiceDeps, from?: string, to?: s
           return { chunk, state: legacy && { ...legacy, stale: true } };
         })
       );
-      if (forceRefresh) {
+      {
         // Refresh at most one monthly chunk per invocation (~31 ESPN
-        // subrequests): current month first, then missing, then stale.
+        // subrequests). The current month always wins when missing/stale:
+        // previously it tied with every stale past/future chunk and lost
+        // to the oldest updatedAt, so recent finals never landed in the
+        // full calendar. On plain HTTP reads only the current chunk may
+        // refresh inline (bounded), so the calendar self-heals between
+        // cron runs instead of serving a weeks-old snapshot.
         const priority = (entry: (typeof cachedChunks)[number]) => {
           const isCurrent = entry.chunk.from <= today && entry.chunk.to >= today;
+          if (isCurrent && entry.state?.stale) return 0;
+          if (!forceRefresh) return 3;
           if (isCurrent && !entry.state) return 0;
           if (!entry.state) return 1;
           if (entry.state.stale) return 2;
@@ -1752,12 +1759,15 @@ export async function loadCalendarRange(deps: ServiceDeps, from?: string, to?: s
         )[0];
         if (target && priority(target) < 3) {
           try {
-            const refreshed = await getCache(deps).refresh<GameSummary[]>(
+            const refreshChunk = getCache(deps).refresh<GameSummary[]>(
               espnChunkKey(target.chunk),
               espnChunkTtlMs(target.chunk),
               () => loadEspnGamesForRange(deps, target.chunk),
               games => games.length > 0 || !target.state?.value.length
             );
+            const refreshed = forceRefresh
+              ? await refreshChunk
+              : await withTimeout(refreshChunk, 10_000, "ESPN current-month chunk");
             target.state = { value: refreshed.value, updatedAt: refreshed.updatedAt, stale: false };
           } catch (error) {
             console.warn("[calendar] ESPN chunk refresh failed", target.chunk, error instanceof Error ? error.message : error);
@@ -1765,12 +1775,15 @@ export async function loadCalendarRange(deps: ServiceDeps, from?: string, to?: s
         }
       }
       let anyChunkAvailable = false;
-      for (const { state } of cachedChunks) {
+      for (const { chunk, state } of cachedChunks) {
         if (state && Array.isArray(state.value) && state.value.every(isCalendarGame)) {
           if (state.value.length) timestamps.push(state.updatedAt);
           anyChunkAvailable = true;
           espnGames.push(...state.value);
-          if (state.stale) espnPartial = true;
+          // A stale past month is final data, not partial; only the
+          // current month going stale hides recent results.
+          const isCurrent = chunk.from <= today && chunk.to >= today;
+          if (state.stale && isCurrent) espnPartial = true;
         } else {
           espnPartial = true;
         }
@@ -1854,7 +1867,9 @@ export async function loadCalendarRange(deps: ServiceDeps, from?: string, to?: s
         }
       }
     }
-    return { games, partial, sourceAt: timestamps.sort()[0] };
+    // updatedAt = freshest source contributing to this snapshot, not the
+    // oldest chunk (a past month legitimately carries an old timestamp).
+    return { games, partial, sourceAt: timestamps.sort().at(-1) };
   };
   // An empty day is a valid calendar response (there may simply be no games).
   const valid = (value: { games: GameSummary[] }) => Array.isArray(value.games) &&

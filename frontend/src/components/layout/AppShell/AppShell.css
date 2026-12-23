@@ -52,8 +52,11 @@
 }
 
 .brand-logo {
-  width: 40px;
-  height: 56px;
+  /* nba.svg is a wide logoman+wordmark (51x30): a portrait box letterboxed
+     it into a mostly-white strip. Keep the box landscape. */
+  width: 64px;
+  height: 40px;
+  padding: 4px 6px;
   flex: 0 0 auto;
   display: inline-flex;
   border-radius: 14px;
@@ -234,8 +237,9 @@
 }
 
 .sidebar-collapsed .brand-logo {
-  width: 36px;
-  height: 50px;
+  width: 48px;
+  height: 32px;
+  padding: 3px 4px;
   border-radius: 12px;
   box-shadow: var(--shadow-soft);
 }
