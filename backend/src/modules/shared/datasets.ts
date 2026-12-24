@@ -1878,11 +1878,20 @@ export async function loadCalendarRange(deps: ServiceDeps, from?: string, to?: s
   // An empty day is a valid calendar response (there may simply be no games).
   const valid = (value: { games: GameSummary[] }) => Array.isArray(value.games) &&
     (!isLargeRange || value.games.length > 0) && value.games.every(isCalendarGame);
-  const state = forceRefresh ? await getCache(deps).refresh(key, ttl, loader, valid) : await getCache(deps).getOrLoad(key, ttl, loader, true, valid);
-  if (state.value.partial && !state.stale) {
-    // Retry partial snapshots on the next read without blocking the response.
-    await getCache(deps).set(key, state.value, 0, state.updatedAt);
-  }
+  // A partial snapshot stored in KV stays "fresh" for the whole TTL in
+  // every isolate; the old in-memory expiry never reached KV. Retry
+  // partial snapshots older than 5 minutes on read instead.
+  const cachedPartial = !forceRefresh
+    ? await getCache(deps).getCached<{ games: GameSummary[]; partial?: boolean }>(key).catch(() => null)
+    : null;
+  const retryPartial = Boolean(cachedPartial?.value.partial &&
+    Date.now() - Date.parse(cachedPartial.updatedAt) >= 5 * 60_000);
+  const state = forceRefresh || retryPartial
+    ? await getCache(deps).refresh(key, ttl, loader, valid).catch(async (error) => {
+        if (!cachedPartial) throw error;
+        return { ...cachedPartial, stale: true } as never;
+      })
+    : await getCache(deps).getOrLoad(key, ttl, loader, true, valid);
   return {
     ...state,
     updatedAt: state.value.sourceAt ?? state.updatedAt,
