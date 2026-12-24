@@ -1,6 +1,6 @@
 import { cache } from "../../cache/memoryCache.js";
 import { TEAM_DIRECTORY, getTeamIdentity, getTeamIdentityByCode } from "../../config/teams.js";
-import { getCurrentSeason, seasonEndDate, TTL } from "../../config/season.js";
+import { getCurrentSeason, seasonEndDate, seasonEndYear, TTL } from "../../config/season.js";
 import type {
   GamePhase,
   GameSummary,
@@ -1784,7 +1784,11 @@ export async function loadCalendarRange(deps: ServiceDeps, from?: string, to?: s
           // current month going stale hides recent results.
           const isCurrent = chunk.from <= today && chunk.to >= today;
           if (state.stale && isCurrent) espnPartial = true;
-        } else {
+        } else if (chunk.from <= `${seasonEndYear(getCurrentSeason())}-04-30`) {
+          // Missing past/current/regular-season chunk is partial.
+          // Future playoff months with no schedule yet are not missing
+          // data; they previously kept the complete calendar partial
+          // forever (empty chunks can never validate).
           espnPartial = true;
         }
       }
