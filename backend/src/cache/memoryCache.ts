@@ -135,16 +135,14 @@ export class MemoryCache {
     // unchanged datasets at every short TTL expiry across standings,
     // players, team-stats, home-games and calendar chunks burned
     // >500 writes/day. Cap unchanged renewals per key.
-    const renewIntervalMs = key.startsWith("player-detail:") ? 6 * 3_600_000
-      : /^(players-catalog|team-stats-dataset):/.test(key) ? 2 * 3_600_000
-      : /^(home-games:|espn-calendar:)/.test(key) ? 1_800_000
-      : 3_600_000;
+    // Renewal writes are bounded by fresh-TTL expiry: skipping a
+    // renewal while freshUntil is expired leaves every read stale
+    // and re-running the loader. Longer TTLs are the write saving.
     if (!renew && memorySignature === signature) return false;
     try {
       const previous = reviveMaps(await this.kv?.get<CacheEntry<unknown>>(key, "json")) as CacheEntry<unknown> | null;
       if (previous && this.signature(previous.value) === signature &&
-          (!renew || (previous.freshUntil ?? 0) > Date.now() ||
-           Date.now() - Date.parse(previous.updatedAt) < renewIntervalMs)) {
+          (!renew || (previous.freshUntil ?? 0) > Date.now())) {
         this.signatures.set(key, signature);
         return false;
       }
