@@ -145,7 +145,8 @@ function mapBoxscoreGameSummary(game: BoxscoreGame, requestedGameId: string): Ga
     dateTimeUtc: new Date(String(game.gameEt ?? game.gameDateTimeUTC ?? new Date().toISOString())).toISOString(),
     dateLabel: new Date(String(game.gameEt ?? game.gameDateTimeUTC ?? new Date().toISOString())).toLocaleString("it-IT", {
       dateStyle: "medium",
-      timeStyle: "short"
+      timeStyle: "short",
+      timeZone: "Europe/Rome"
     }),
     status: String(game.gameStatusText ?? "").toLowerCase().includes("final")
       ? "final"

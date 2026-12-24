@@ -22,21 +22,20 @@ export interface JobState {
 }
 /**
  * Persist job state only when something meaningful changed, or as a
- * 30-minute heartbeat. Writing on every live invocation (every 2 min)
+ * 60-minute heartbeat. Writing on every live invocation (every 2 min)
  * burned ~720 of the 1,000 free KV writes/day for a timestamp bump.
  */
 export function shouldWriteJobState(previous: JobState | undefined, next: JobState) {
   if (!previous?.attempt) return true;
   const meaningful = (state: JobState) => JSON.stringify({
     error: state.error ?? null,
+    warnings: state.warnings ?? null,
     signature: state.signature ?? null,
-    derivedAttempt: state.derivedAttempt ?? null,
-    teamsRetryAt: state.teamsRetryAt ?? null,
     calendar: state.calendar ?? null,
     failed: Boolean(state.failure) && (!state.success || (state.failure ?? "") > state.success)
   });
   if (meaningful(previous) !== meaningful(next)) return true;
-  return Date.parse(next.attempt) - Date.parse(previous.attempt) >= 30 * 60_000;
+  return Date.parse(next.attempt) - Date.parse(previous.attempt) >= 60 * 60_000;
 }
 
 export function jobKey(job: Job) {
@@ -64,8 +63,11 @@ export async function scheduled(controller: { cron?: string }, env: WorkerEnv) {
       const status = message.match(/API (\d{3})/)?.[1];
       warnings.push(status ? `teams-http-${status}` : /timeout|abort/i.test(message) ? "teams-timeout"
         : /Empty|Partial|Invalid/.test(message) ? "teams-invalid" : /KV/.test(message) ? "teams-kv" : "teams-provider");
-      failures.push(error instanceof Error && error.message === "KV dataset write failed" ? "teams-kv" : "teams");
-      state.teamsRetryAt = Date.now() + 10 * 60_000;
+      // Team stats are enrichment: a persistent provider timeout must
+      // not fail the whole job or retry-storm. Warning + 30m backoff;
+      // only a KV write failure is a real job failure.
+      if (error instanceof Error && error.message === "KV dataset write failed") failures.push("teams-kv");
+      state.teamsRetryAt = Date.now() + 30 * 60_000;
       console.warn("[scheduled] team stats unavailable", error instanceof Error ? error.message : error);
     }
   }
@@ -92,7 +94,7 @@ export async function scheduled(controller: { cron?: string }, env: WorkerEnv) {
           refreshTeams(),
           check("players", () => loadPlayerCatalog(deps, true))
         ]);
-        if (failures.every(name => name.startsWith("teams"))) {
+        if (!failures.length || failures.every(name => name.startsWith("teams"))) {
           state.signature = signature;
           delete state.derivedAttempt;
         }
@@ -100,7 +102,7 @@ export async function scheduled(controller: { cron?: string }, env: WorkerEnv) {
         failures.push("retry-pending");
       } else if (state.teamsRetryAt) {
         if (Date.now() >= state.teamsRetryAt) await refreshTeams();
-        else failures.push("teams-retry-pending");
+        else warnings.push("teams-retry-pending");
       }
       if (results.nbaUnavailable) warnings.push("nba-live");
       if (results.liveSourceFailed || results.stale) failures.push("live-source");

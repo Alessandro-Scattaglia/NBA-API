@@ -71,9 +71,9 @@ describe("scheduled live synchronization", () => {
     });
     vi.stubGlobal("fetch", fetcher);
     await scheduled(cron, env);
-    expect(await kv.get(key)).toMatchObject({ error: "teams", warnings: expect.arrayContaining(["nba-live", "teams-http-503"]) });
+    expect(await kv.get(key)).toMatchObject({ warnings: expect.arrayContaining(["nba-live", "teams-http-503"]) });
     down = false;
-    vi.advanceTimersByTime(600_000);
+    vi.advanceTimersByTime(1_800_000); // teams backoff is 30m
     await scheduled(cron, env);
     expect(await kv.get(key)).toMatchObject({ success: new Date().toISOString(), warnings: ["nba-live"] });
     expect(fetcher.mock.calls.some(([url]) => /leaguestandings|playerindex/.test(String(url)))).toBe(false);
@@ -109,6 +109,9 @@ describe("scheduled live synchronization", () => {
     expect(kv.puts.filter((item) => item.key.startsWith("today-games:")).length).toBe(1);
 
     vi.advanceTimersByTime(2 * 60_000);
+    await scheduled({ cron: "*/2 * * * *" }, { NBA_CACHE: kv as never, NBA_REQUEST_RETRIES: "0" });
+    expect(kv.puts.filter((item) => item.key.startsWith("today-games:")).length).toBe(1);
+    vi.advanceTimersByTime(4 * 60_000);
     await scheduled({ cron: "*/2 * * * *" }, { NBA_CACHE: kv as never, NBA_REQUEST_RETRIES: "0" });
     expect(kv.puts.filter((item) => item.key.startsWith("today-games:")).length).toBe(2);
   });
@@ -147,7 +150,9 @@ describe("shouldWriteJobState KV throttling", () => {
   it("writes on failure, signature change and heartbeat", () => {
     expect(shouldWriteJobState(base, { ...base, attempt: "2026-12-23T12:02:00.000Z", failure: "2026-12-23T12:02:00.000Z", error: "live-source" })).toBe(true);
     expect(shouldWriteJobState(base, { ...base, attempt: "2026-12-23T12:02:00.000Z", signature: "abc" })).toBe(true);
-    expect(shouldWriteJobState(base, { ...base, attempt: "2026-12-23T12:31:00.000Z", success: "2026-12-23T12:31:00.000Z" })).toBe(true);
+    expect(shouldWriteJobState(base, { ...base, attempt: "2026-12-23T12:31:00.000Z", success: "2026-12-23T12:31:00.000Z" })).toBe(false);
+    expect(shouldWriteJobState(base, { ...base, attempt: "2026-12-23T13:01:00.000Z", success: "2026-12-23T13:01:00.000Z" })).toBe(true);
+    expect(shouldWriteJobState({ ...base, teamsRetryAt: 1 }, { ...base, attempt: "2026-12-23T12:02:00.000Z", teamsRetryAt: 2 })).toBe(false);
     expect(shouldWriteJobState(undefined, base)).toBe(true);
   });
 });

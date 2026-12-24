@@ -118,7 +118,7 @@ describe("live signatures", () => {
 });
 
 describe("live persistence cadence", () => {
-  it("persists a local update after five minutes even without a new provider change", async () => {
+  it("persists a local update after ten minutes even without a new provider change", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-11-18T12:00:00Z"));
     const values = new Map<string, unknown>();
@@ -150,7 +150,7 @@ describe("live persistence cadence", () => {
     vi.advanceTimersByTime(2 * 60_000);
     await loadTodayGames(deps, true);
     expect(puts).toHaveLength(1);
-    vi.advanceTimersByTime(2 * 60_000);
+    vi.advanceTimersByTime(6 * 60_000);
     await loadTodayGames(deps, true);
     expect(puts).toHaveLength(2);
     expect(puts[1].value.value[0].homeTeam.score).toBe(11);

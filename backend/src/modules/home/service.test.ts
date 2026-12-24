@@ -30,7 +30,7 @@ describe("home response deadline", () => {
     const read = () => createHomeService({ client, cache: new MemoryCache(kv, true) }).getHome();
     const first = await read();
     expect(first.data.todayGames).toHaveLength(1);
-    vi.advanceTimersByTime(601_000);
+    vi.advanceTimersByTime(1_801_000);
     provider.mockRejectedValueOnce(new Error("timeout"));
     const fallback = await read();
     expect(fallback.data.todayGames).toEqual(first.data.todayGames);

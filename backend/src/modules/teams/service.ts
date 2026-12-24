@@ -50,7 +50,8 @@ function buildFallbackRecentGame(teamId: number, row: StatsRow): GameSummary {
     dateTimeUtc: new Date(String(row.GAME_DATE ?? new Date().toISOString())).toISOString(),
     dateLabel: new Date(String(row.GAME_DATE ?? new Date().toISOString())).toLocaleString("it-IT", {
       dateStyle: "medium",
-      timeStyle: "short"
+      timeStyle: "short",
+      timeZone: "Europe/Rome"
     }),
     status: "final",
     statusText: String(row.WL ?? ""),

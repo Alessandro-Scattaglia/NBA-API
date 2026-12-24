@@ -214,7 +214,7 @@ export function createPlayersService(deps: ServiceDeps) {
               (!recentGames.length || log[0].gameDate >= recentGames[0].gameDate)) recentGames = log;
         }
 
-        if (recentGames.length === 0 && base.team && deps.client.getEspnTeamSchedule && deps.client.getEspnGameSummary) {
+        if (recentGames.length < 5 && base.team && deps.client.getEspnTeamSchedule && deps.client.getEspnGameSummary) {
           const scheduleResult = await Promise.allSettled([
             cap(deps.client.getEspnTeamSchedule(base.team.teamId), "ESPN schedule")
           ]);
@@ -232,7 +232,7 @@ export function createPlayersService(deps: ServiceDeps) {
           const summaries = await Promise.allSettled(
             completedEvents.map((event) => cap(deps.client.getEspnGameSummary!(String(event.id)), "ESPN summary"))
           );
-          recentGames = summaries.flatMap((summary, index) => {
+          const fallbackGames = summaries.flatMap((summary, index) => {
             if (summary.status !== "fulfilled") {
               return [];
             }
@@ -271,6 +271,11 @@ export function createPlayersService(deps: ServiceDeps) {
               blocks: safeNumber(stats[9])
             }];
           });
+          // Merge by date: ESPN log may return 1 game while team
+          // summaries have the rest (Gordon case).
+          const byDate = new Map(recentGames.map(g => [g.gameDate.slice(0, 10), g]));
+          for (const g of fallbackGames) if (!byDate.has(g.gameDate.slice(0, 10))) byDate.set(g.gameDate.slice(0, 10), g);
+          recentGames = [...byDate.values()].sort((x, y) => y.gameDate.localeCompare(x.gameDate)).slice(0, 5);
         }
 
         const old = previous?.value.recentGames ?? [];
