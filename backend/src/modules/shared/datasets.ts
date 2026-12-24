@@ -1891,7 +1891,8 @@ export async function loadCalendarRange(deps: ServiceDeps, from?: string, to?: s
   const cachedPartial = !forceRefresh
     ? await getCache(deps).getCached<{ games: GameSummary[]; partial?: boolean }>(key).catch(() => null)
     : null;
-  const retryPartial = Boolean(cachedPartial?.value.partial &&
+  const retryPartial = Boolean(cachedPartial &&
+    (cachedPartial.value.partial || cachedPartial.stale) &&
     Date.now() - Date.parse(cachedPartial.updatedAt) >= 5 * 60_000);
   const state = forceRefresh || retryPartial
     ? await getCache(deps).refresh(key, ttl, loader, valid).catch(async (error) => {
