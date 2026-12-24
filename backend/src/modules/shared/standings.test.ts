@@ -248,7 +248,6 @@ describe("standings form regeneration", () => {
       stats.mockRejectedValue(new Error("offline"));
       expect(await read()).toEqual({ ...first, stale: true });
       stats.mockResolvedValue(standingsResponse(10, 5));
-      expect(await read()).toEqual({ ...first, stale: true });
       const renewed = await read();
       expect(renewed.stale).toBe(false);
       expect(renewed.updatedAt).not.toBe(first.updatedAt);

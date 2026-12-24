@@ -943,7 +943,7 @@ export async function loadStandings(deps: ServiceDeps, forceRefresh = false) {
   const cacheStore = getCache(deps);
   return forceRefresh
     ? cacheStore.refresh(key, TTL.standings, loader, validStandings)
-    : cacheStore.getOrLoad(key, TTL.standings, loader, true, validStandings);
+    : cacheStore.getOrLoadFresh(key, TTL.standings, loader, validStandings, 3_500);
 }
 
 export async function loadPlayerCatalog(deps: ServiceDeps, forceRefresh = false) {
@@ -1104,7 +1104,7 @@ export async function loadPlayerCatalog(deps: ServiceDeps, forceRefresh = false)
   };
   const state = await (forceRefresh
     ? getCache(deps).refresh(key, TTL.stats, loader, (players) => players.length > 0)
-    : getCache(deps).getOrLoad(key, TTL.stats, loader));
+    : getCache(deps).getOrLoadFresh(key, TTL.stats, loader, (players) => players.length > 0, 3_500));
   const fallbackAt = state.value.map(player => player.leaderStatsFallbackAt)
     .filter((date): date is string => Boolean(date)).sort()[0];
   return { ...state, stale: state.stale || state.value.some((player) => player.statisticsStale),
@@ -1162,7 +1162,7 @@ export async function loadTeamStats(deps: ServiceDeps, forceRefresh = false) {
   };
   return forceRefresh
     ? getCache(deps).refresh(key, TTL.stats, loader, (stats) => stats instanceof Map && stats.size > 0)
-    : getCache(deps).getOrLoad(key, TTL.stats, loader, true, (stats) => stats instanceof Map && stats.size > 0);
+    : getCache(deps).getOrLoadFresh(key, TTL.stats, loader, (stats) => stats instanceof Map && stats.size > 0, 3_500);
 }
 
 function mapLiveGame(game: Record<string, unknown>): GameSummary {
