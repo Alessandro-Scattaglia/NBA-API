@@ -1691,7 +1691,10 @@ export async function loadCalendarRange(deps: ServiceDeps, from?: string, to?: s
   const today = getItalianDate();
   const isCurrentDay = range.from <= today && range.to >= today;
   const providerTimeoutMs = Math.min(deps.runtimeEnv?.requestTimeoutMs ?? 6_000, 2_000);
-  const ttl = isCurrentDay ? TTL.live : TTL.calendar;
+  // Live TTL only for small ranges: the full-season range always
+  // contains today, and a 30s TTL made it permanently stale and
+  // re-ran the loader on nearly every read.
+  const ttl = isCurrentDay && days <= 31 ? TTL.live : TTL.calendar;
   // A season range queried day-by-day on ESPN is ~304 subrequests: it can
   // never finish inside the 2s interactive timeout nor the Workers
   // subrequest budget, which is why the full calendar stayed 503 and the
