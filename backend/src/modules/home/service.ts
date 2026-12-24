@@ -28,7 +28,7 @@ async function homeGames(deps: ServiceDeps, from: string, to: string) {
       (game.status === "scheduled" && Date.parse(game.dateTimeUtc) < Date.now() + 600_000));
     // Serve live updates immediately, but limit KV writes during play.
     const persist = !live || !previous || Date.now() - Date.parse(previous.updatedAt) >= 300_000;
-    await store.set(key, value, live ? 30_000 : 600_000, updatedAt, persist);
+    await store.set(key, value, live ? 30_000 : 1_800_000, updatedAt, persist);
     return { value, updatedAt, stale: false, partial: false };
   } catch {
     if (previous) return { ...previous, partial: false };

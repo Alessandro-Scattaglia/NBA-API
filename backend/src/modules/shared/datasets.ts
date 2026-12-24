@@ -1364,7 +1364,7 @@ export async function loadTodayGames(deps: ServiceDeps, forceRefresh = false) {
       const neverPersisted = !previousPersisted?.updatedAt;
       const structurallyChanged = !previousPersisted?.value || hasMeaningfulGameChange(persistedGames, value);
       const urgent = finalized || (previousPersisted?.value ? hasAddedOrRemovedGames(persistedGames, value) : false);
-      persist = structurallyChanged && (Boolean(urgent) || neverPersisted || now - lastPersistedAt >= 5 * 60_000);
+      persist = structurallyChanged && (Boolean(urgent) || neverPersisted || now - lastPersistedAt >= 10 * 60_000);
     }
     const retainedUpdatedAt = persist
       ? updatedAt
@@ -1818,9 +1818,13 @@ export async function loadCalendarRange(deps: ServiceDeps, from?: string, to?: s
     const live = liveResult.status === "fulfilled" ? liveResult.value : null;
     if (live?.value.length) timestamps.push(live.updatedAt);
     let games = mergeCalendarGames(espnGames, cdnGames, live?.value ?? null, range);
-    let partial = espnPartial || espnFailed || cdnResult.status === "rejected" ||
+    // ESPN monthly chunks are the complete base. A failed/stale CDN or
+    // live enrichment does not make a complete calendar partial.
+    const espnComplete = !espnPartial && !espnFailed && espnGames.length > 0;
+    let partial = espnPartial || espnFailed ||
+      (!espnComplete && (cdnResult.status === "rejected" ||
       liveResult.status === "rejected" || Boolean(live?.stale) ||
-      (cdnResult.status === "fulfilled" && cdnResult.value.stale);
+      (cdnResult.status === "fulfilled" && cdnResult.value.stale)));
 
     // Reuse materialized months even if their ESPN entries expired separately.
     // Small ranges can likewise use a stored season when both providers fail.

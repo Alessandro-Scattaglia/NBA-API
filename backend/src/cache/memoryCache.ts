@@ -131,10 +131,20 @@ export class MemoryCache {
     const renew = /^(players-catalog|player-detail|team-stats-dataset):/.test(key) ||
       (key.startsWith("home-games:") && freshTtlMs >= 600_000) ||
       key.startsWith("standings-dataset:") || (key.startsWith("espn-calendar:") && freshTtlMs >= 600_000);
+    // KV free tier allows 1,000 writes/day and alerts at 50%. Renewing
+    // unchanged datasets at every short TTL expiry across standings,
+    // players, team-stats, home-games and calendar chunks burned
+    // >500 writes/day. Cap unchanged renewals per key.
+    const renewIntervalMs = key.startsWith("player-detail:") ? 6 * 3_600_000
+      : /^(players-catalog|team-stats-dataset):/.test(key) ? 2 * 3_600_000
+      : /^(home-games:|espn-calendar:)/.test(key) ? 1_800_000
+      : 3_600_000;
     if (!renew && memorySignature === signature) return false;
     try {
       const previous = reviveMaps(await this.kv?.get<CacheEntry<unknown>>(key, "json")) as CacheEntry<unknown> | null;
-      if (previous && (!renew || (previous.freshUntil ?? 0) > Date.now()) && this.signature(previous.value) === signature) {
+      if (previous && this.signature(previous.value) === signature &&
+          (!renew || (previous.freshUntil ?? 0) > Date.now() ||
+           Date.now() - Date.parse(previous.updatedAt) < renewIntervalMs)) {
         this.signatures.set(key, signature);
         return false;
       }
@@ -350,7 +360,7 @@ export class MemoryCache {
     freshTtlMs: number,
     loader: () => Promise<T>,
     validate: (value: T) => boolean = isUsableValue,
-    budgetMs = 4_000
+    budgetMs = 7_000
   ): Promise<CacheState<T>> {
     const cached = await this.getCached<T>(key);
     if (cached && !cached.stale && this.isValidValue(cached.value, validate)) return cached;

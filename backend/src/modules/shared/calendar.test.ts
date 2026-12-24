@@ -88,7 +88,7 @@ describe("calendar provider merge", () => {
 
     expect(state.value[0]?.gameId).toBe("fast-espn");
     expect(state.value[0]?.homeTeam.score).toBe(100);
-    expect(state.stale).toBe(true);
+    expect(state.stale).toBe(false); // complete ESPN base: slow CDN enrichment is not partial
     completeSnapshot({ leagueSchedule: { gameDates: [{ games: [{
       gameId: "nba-late", gameDateTimeUTC: "2026-11-18T18:00:00Z", gameStatus: 3,
       homeTeam: { teamId: 1610612738, score: 100 }, awayTeam: { teamId: 1610612747, score: 90 }

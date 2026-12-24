@@ -244,7 +244,7 @@ describe("standings form regeneration", () => {
       await expect(read()).rejects.toThrow("No complete standings");
       stats.mockResolvedValue(standingsResponse(10, 5));
       const first = await read();
-      vi.advanceTimersByTime(16 * 60_000);
+      vi.advanceTimersByTime(61 * 60_000);
       stats.mockRejectedValue(new Error("offline"));
       expect(await read()).toEqual({ ...first, stale: true });
       stats.mockResolvedValue(standingsResponse(10, 5));
