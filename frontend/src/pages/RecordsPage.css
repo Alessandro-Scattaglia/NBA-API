@@ -1,0 +1,47 @@
+.record-grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  margin-top: 1rem;
+}
+.record-board {
+  padding: 1rem;
+  border: 1px solid #8392aa55;
+  border-radius: 1rem;
+}
+.record-board h2 {
+  font-size: 1.2rem;
+  margin: 0 0 1rem;
+}
+.record-board select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 0.6rem;
+  font: inherit;
+  border-radius: 0.6rem;
+}
+.record-board ol {
+  padding-left: 1.5rem;
+  margin-bottom: 0;
+}
+.record-board li > * {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: inherit;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid #8392aa33;
+}
+.record-board small {
+  display: block;
+  opacity: 0.8;
+  margin-top: 0.25rem;
+}
+.record-board strong {
+  font-size: 1.4rem;
+  font-variant-numeric: tabular-nums;
+}
+.record-board a:hover {
+  text-decoration: underline;
+}

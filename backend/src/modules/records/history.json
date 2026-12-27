@@ -1,0 +1,434 @@
+{
+  "PTS": [
+    {
+      "player": "Wilt Chamberlain",
+      "value": 100,
+      "date": "1962",
+      "team": "Warriors",
+      "opponent": "Knicks"
+    },
+    {
+      "player": "Bam Adebayo",
+      "value": 83,
+      "date": "2026",
+      "team": "Heat",
+      "opponent": "Wizards"
+    },
+    {
+      "player": "Kobe Bryant",
+      "value": 81,
+      "date": "2006",
+      "team": "Lakers",
+      "opponent": "Raptors"
+    },
+    {
+      "player": "Wilt Chamberlain",
+      "value": 78,
+      "date": "1962",
+      "team": "Warriors",
+      "opponent": "Lakers"
+    },
+    {
+      "player": "Luka Doncic",
+      "value": 73,
+      "date": "2024",
+      "team": "Mavericks",
+      "opponent": "Hawks"
+    },
+    {
+      "player": "David Thompson",
+      "value": 73,
+      "date": "1978",
+      "team": "Nuggets",
+      "opponent": "Pistons"
+    },
+    {
+      "player": "Wilt Chamberlain",
+      "value": 73,
+      "date": "1963",
+      "team": "Warriors",
+      "opponent": "Knicks"
+    },
+    {
+      "player": "Wilt Chamberlain",
+      "value": 73,
+      "date": "1962",
+      "team": "Warriors",
+      "opponent": "Packers"
+    },
+    {
+      "player": "Wilt Chamberlain",
+      "value": 72,
+      "date": "1963",
+      "team": "Warriors",
+      "opponent": "Lakers"
+    },
+    {
+      "player": "Damian Lillard",
+      "value": 71,
+      "date": "2023",
+      "team": "Trail Blazers",
+      "opponent": "Rockets"
+    }
+  ],
+  "REB": [
+    {
+      "player": "Wilt Chamberlain",
+      "value": 55,
+      "date": "11/24/1960",
+      "team": "PHW",
+      "opponent": "BOS"
+    },
+    {
+      "player": "Bill Russell",
+      "value": 51,
+      "date": "2/5/1960",
+      "team": "BOS",
+      "opponent": "SYR"
+    },
+    {
+      "player": "Bill Russell",
+      "value": 49,
+      "date": "3/11/1965",
+      "team": "BOS",
+      "opponent": "DET"
+    },
+    {
+      "player": "Bill Russell",
+      "value": 49,
+      "date": "11/16/1957",
+      "team": "BOS",
+      "opponent": "PHW"
+    },
+    {
+      "player": "Wilt Chamberlain",
+      "value": 45,
+      "date": "1/21/1961",
+      "team": "PHW",
+      "opponent": "LAL"
+    },
+    {
+      "player": "Wilt Chamberlain",
+      "value": 45,
+      "date": "2/6/1960",
+      "team": "PHW",
+      "opponent": "SYR"
+    },
+    {
+      "player": "Wilt Chamberlain",
+      "value": 43,
+      "date": "3/6/1965",
+      "team": "PHI",
+      "opponent": "BOS"
+    },
+    {
+      "player": "Bill Russell",
+      "value": 43,
+      "date": "1/20/1963",
+      "team": "BOS",
+      "opponent": "LAL"
+    },
+    {
+      "player": "Wilt Chamberlain",
+      "value": 43,
+      "date": "12/8/1961",
+      "team": "PHW",
+      "opponent": "LAL"
+    },
+    {
+      "player": "Wilt Chamberlain",
+      "value": 43,
+      "date": "1/15/1960",
+      "team": "PHW",
+      "opponent": "BOS"
+    }
+  ],
+  "AST": [
+    {
+      "player": "Scott Skiles",
+      "value": 30,
+      "date": "12/30/1990",
+      "team": "ORL",
+      "opponent": "DEN"
+    },
+    {
+      "player": "Kevin Porter",
+      "value": 29,
+      "date": "2/24/1978",
+      "team": "NJN",
+      "opponent": "HOU"
+    },
+    {
+      "player": "John Stockton",
+      "value": 28,
+      "date": "1/15/1991",
+      "team": "UTA",
+      "opponent": "SAS"
+    },
+    {
+      "player": "Guy Rodgers",
+      "value": 28,
+      "date": "3/14/1963",
+      "team": "SFW",
+      "opponent": "STL"
+    },
+    {
+      "player": "Bob Cousy",
+      "value": 28,
+      "date": "2/27/1959",
+      "team": "BOS",
+      "opponent": "MNL"
+    },
+    {
+      "player": "John Stockton",
+      "value": 27,
+      "date": "12/19/1989",
+      "team": "UTA",
+      "opponent": "NYK"
+    },
+    {
+      "player": "Geoff Huston",
+      "value": 27,
+      "date": "1/27/1982",
+      "team": "CLE",
+      "opponent": "GSW"
+    },
+    {
+      "player": "John Stockton",
+      "value": 26,
+      "date": "4/14/1988",
+      "team": "UTA",
+      "opponent": "POR"
+    },
+    {
+      "player": "Rajon Rondo",
+      "value": 25,
+      "date": "12/27/2017",
+      "team": "NOP",
+      "opponent": "BKN"
+    },
+    {
+      "player": "Jason Kidd",
+      "value": 25,
+      "date": "2/8/1996",
+      "team": "DAL",
+      "opponent": "UTA"
+    }
+  ],
+  "STL": [
+    {
+      "player": "Kendall Gill",
+      "value": 11,
+      "date": "4/3/1999",
+      "team": "NJN",
+      "opponent": "MIA"
+    },
+    {
+      "player": "Larry Kenon",
+      "value": 11,
+      "date": "12/26/1976",
+      "team": "SAS",
+      "opponent": "KCK"
+    },
+    {
+      "player": "T.J. McConnell",
+      "value": 10,
+      "date": "3/3/2021",
+      "team": "IND",
+      "opponent": "CLE"
+    },
+    {
+      "player": "Lou Williams",
+      "value": 10,
+      "date": "1/20/2018",
+      "team": "LAC",
+      "opponent": "UTA"
+    },
+    {
+      "player": "Draymond Green",
+      "value": 10,
+      "date": "2/10/2017",
+      "team": "GSW",
+      "opponent": "MEM"
+    },
+    {
+      "player": "Brandon Roy",
+      "value": 10,
+      "date": "1/24/2009",
+      "team": "POR",
+      "opponent": "WAS"
+    },
+    {
+      "player": "Michael Finley",
+      "value": 10,
+      "date": "1/23/2001",
+      "team": "DAL",
+      "opponent": "PHI"
+    },
+    {
+      "player": "Mookie Blaylock",
+      "value": 10,
+      "date": "4/14/1998",
+      "team": "ATL",
+      "opponent": "PHI"
+    },
+    {
+      "player": "Clyde Drexler",
+      "value": 10,
+      "date": "11/1/1996",
+      "team": "HOU",
+      "opponent": "SAC"
+    },
+    {
+      "player": "Kevin Johnson",
+      "value": 10,
+      "date": "12/9/1993",
+      "team": "PHX",
+      "opponent": "WAS"
+    }
+  ],
+  "BLK": [
+    {
+      "player": "Elmore Smith",
+      "value": 17,
+      "date": "10/28/1973",
+      "team": "LAL",
+      "opponent": "POR"
+    },
+    {
+      "player": "Shaquille O'Neal",
+      "value": 15,
+      "date": "11/20/1993",
+      "team": "ORL",
+      "opponent": "NJN"
+    },
+    {
+      "player": "Manute Bol",
+      "value": 15,
+      "date": "2/26/1987",
+      "team": "WAS",
+      "opponent": "IND"
+    },
+    {
+      "player": "Manute Bol",
+      "value": 15,
+      "date": "1/25/1986",
+      "team": "WAS",
+      "opponent": "ATL"
+    },
+    {
+      "player": "Mark Eaton",
+      "value": 14,
+      "date": "2/18/1989",
+      "team": "UTA",
+      "opponent": "SAS"
+    },
+    {
+      "player": "Mark Eaton",
+      "value": 14,
+      "date": "1/18/1985",
+      "team": "UTA",
+      "opponent": "POR"
+    },
+    {
+      "player": "Elmore Smith",
+      "value": 14,
+      "date": "11/4/1973",
+      "team": "LAL",
+      "opponent": "HOU"
+    },
+    {
+      "player": "Elmore Smith",
+      "value": 14,
+      "date": "10/26/1973",
+      "team": "LAL",
+      "opponent": "DET"
+    },
+    {
+      "player": "Shawn Bradley",
+      "value": 13,
+      "date": "4/7/1998",
+      "team": "DAL",
+      "opponent": "POR"
+    },
+    {
+      "player": "Manute Bol",
+      "value": 13,
+      "date": "2/2/1990",
+      "team": "GSW",
+      "opponent": "NJN"
+    }
+  ],
+  "3PT": [
+    {
+      "player": "Klay Thompson",
+      "value": 14,
+      "date": "2019",
+      "team": "Warriors",
+      "opponent": "Bulls"
+    },
+    {
+      "player": "Damian Lillard",
+      "value": 13,
+      "date": "2023",
+      "team": "Trail Blazers",
+      "opponent": "Rockets"
+    },
+    {
+      "player": "Zach LaVine",
+      "value": 13,
+      "date": "2020",
+      "team": "Bulls",
+      "opponent": "Hornets"
+    },
+    {
+      "player": "Stephen Curry",
+      "value": 13,
+      "date": "2017",
+      "team": "Warriors",
+      "opponent": "Pelicans"
+    },
+    {
+      "player": "Trey Murphy III",
+      "value": 12,
+      "date": "2026",
+      "team": "Pelicans",
+      "opponent": "Bucks"
+    },
+    {
+      "player": "Stephen Curry",
+      "value": 12,
+      "date": "2026",
+      "team": "Warriors",
+      "opponent": "Trail Blazers"
+    },
+    {
+      "player": "Stephen Curry",
+      "value": 12,
+      "date": "2025",
+      "team": "Warriors",
+      "opponent": "Grizzlies"
+    },
+    {
+      "player": "Stephen Curry",
+      "value": 12,
+      "date": "2025",
+      "team": "Warriors",
+      "opponent": "Magic"
+    },
+    {
+      "player": "Keegan Murray",
+      "value": 12,
+      "date": "2024",
+      "team": "Kings",
+      "opponent": "Jazz"
+    },
+    {
+      "player": "Klay Thompson",
+      "value": 12,
+      "date": "2023",
+      "team": "Warriors",
+      "opponent": "Rockets"
+    }
+  ]
+}

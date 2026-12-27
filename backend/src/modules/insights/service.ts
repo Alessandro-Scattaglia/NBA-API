@@ -1,3 +1,4 @@
+import { cache } from "../../cache/memoryCache.js";
 import type { ApiEnvelope, GameSummary, InsightsResponse, PlayerSummary, TeamSeasonStats, TeamSummary } from "../../types/dto/index.js";
 import { getCurrentSeason } from "../../config/season.js";
 import { toIsoDate } from "../../utils/date.js";
@@ -160,13 +161,20 @@ function buildInterestingGames(games: GameSummary[], teams: TeamSummary[]) {
 export function createInsightsService(deps: ServiceDeps) {
   return {
     async getInsights(): Promise<ApiEnvelope<InsightsResponse>> {
+      const state = await (deps.cache ?? cache).getOrLoad("insights:v1", 1_800_000, compute);
+      if (!state.stale) return state.value;
+      return { ...state.value, meta: { ...state.value.meta, stale: true, dataStatus: "stale", lastSuccessfulSync: undefined } };
+    }
+  };
+
+  async function compute(): Promise<ApiEnvelope<InsightsResponse>> {
       const from = toIsoDate(new Date());
       const to = toIsoDate(new Date(Date.now() + 7 * 86_400_000));
       const [standingsResult, teamStatsResult, playersResult, calendarResult, recentGamesResult] = await Promise.allSettled([
         loadStandings(deps),
         loadTeamStats(deps),
         loadPlayerCatalog(deps),
-        loadCalendarRange(deps, from, to),
+        loadCalendarRange(deps, from, to, false, true),
         loadRecentGames(deps, 7)
       ]);
 
@@ -280,6 +288,5 @@ export function createInsightsService(deps: ServiceDeps) {
         ) || fulfilledCount < 4,
         ["stats.nba.com/leaguestandings", "stats.nba.com/leaguedashteamstats", "stats.nba.com/leaguedashplayerstats", "ESPN scoreboard"]
       );
-    }
-  };
+  }
 }

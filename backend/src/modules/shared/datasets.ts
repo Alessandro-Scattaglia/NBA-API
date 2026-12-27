@@ -943,7 +943,7 @@ export async function loadStandings(deps: ServiceDeps, forceRefresh = false) {
   const cacheStore = getCache(deps);
   return forceRefresh
     ? cacheStore.refresh(key, TTL.standings, loader, validStandings)
-    : cacheStore.getOrLoadFresh(key, TTL.standings, loader, validStandings, 3_500);
+    : cacheStore.getOrLoadFresh(key, TTL.standings, loader, validStandings, 600);
 }
 
 export async function loadPlayerCatalog(deps: ServiceDeps, forceRefresh = false) {
@@ -1104,10 +1104,11 @@ export async function loadPlayerCatalog(deps: ServiceDeps, forceRefresh = false)
   };
   const state = await (forceRefresh
     ? getCache(deps).refresh(key, TTL.stats, loader, (players) => players.length > 0)
-    : getCache(deps).getOrLoadFresh(key, TTL.stats, loader, (players) => players.length > 0, 3_500));
+    : getCache(deps).getOrLoadFresh(key, TTL.stats, loader, (players) => players.length > 0, 600));
   const fallbackAt = state.value.map(player => player.leaderStatsFallbackAt)
     .filter((date): date is string => Boolean(date)).sort()[0];
-  return { ...state, stale: state.stale || state.value.some((player) => player.statisticsStale),
+  const freshness: { snapshotStale?: boolean; fallbackAt?: string } = { snapshotStale: state.stale, fallbackAt };
+  return { ...state, ...freshness, stale: state.stale || state.value.some(p=>p.statisticsStale),
     leaders: { stale: state.stale || Boolean(fallbackAt), updatedAt: fallbackAt ?? state.updatedAt } };
 }
 
@@ -1162,7 +1163,7 @@ export async function loadTeamStats(deps: ServiceDeps, forceRefresh = false) {
   };
   return forceRefresh
     ? getCache(deps).refresh(key, TTL.stats, loader, (stats) => stats instanceof Map && stats.size > 0)
-    : getCache(deps).getOrLoadFresh(key, TTL.stats, loader, (stats) => stats instanceof Map && stats.size > 0, 3_500);
+    : getCache(deps).getOrLoadFresh(key, TTL.stats, loader, (stats) => stats instanceof Map && stats.size > 0, 600);
 }
 
 function mapLiveGame(game: Record<string, unknown>): GameSummary {
@@ -1514,7 +1515,7 @@ export async function loadEspnTeamScheduleGames(deps: ServiceDeps, teamId: numbe
         TTL.calendar,
         async () => mapEspnScoreboardGames(await deps.client.getEspnTeamSchedule!(teamId)),
         (games) => games.length > 0,
-        6_000
+        600
       ),
       12_000,
       "ESPN team schedule"
@@ -1673,7 +1674,7 @@ function isCalendarGame(game: GameSummary) {
   return Boolean(game?.gameId && game.homeTeam && game.awayTeam && Number.isFinite(Date.parse(game.dateTimeUtc)));
 }
 
-function espnChunkKey(chunk: CalendarChunk) {
+export function espnChunkKey(chunk: CalendarChunk) {
   return `espn-calendar:v3:${chunk.from}:${chunk.to}`;
 }
 
@@ -1684,7 +1685,7 @@ function espnChunkTtlMs(chunk: CalendarChunk) {
   return TTL.calendar; // current month
 }
 
-export async function loadCalendarRange(deps: ServiceDeps, from?: string, to?: string, forceRefresh = false) {
+export async function loadCalendarRange(deps: ServiceDeps, from?: string, to?: string, forceRefresh = false, filteredRead = false) {
   const range = clampToSeason(from, !from && !to ? seasonEndDate(getCurrentSeason()) : to);
   const days = rangeDayCount(range.from, range.to);
   const key = `calendar:v8:${range.from}:${range.to}`;
@@ -1800,7 +1801,8 @@ export async function loadCalendarRange(deps: ServiceDeps, from?: string, to?: s
 
     const cdnTimeoutMs = forceRefresh ? 25_000 : providerTimeoutMs;
     const [cdnResult, liveResult] = await Promise.allSettled([
-      withTimeout(loadScheduleSnapshotGames(deps, forceRefresh), cdnTimeoutMs, "NBA calendar enrichment"),
+      !filteredRead || isLargeRange || forceRefresh ? withTimeout(loadScheduleSnapshotGames(deps, forceRefresh), cdnTimeoutMs, "NBA calendar enrichment")
+        : Promise.resolve({ value: [] as GameSummary[], stale: false, updatedAt: "" }),
       isCurrentDay
         ? forceRefresh
           ? loadTodayGames(deps, true)
@@ -1839,7 +1841,7 @@ export async function loadCalendarRange(deps: ServiceDeps, from?: string, to?: s
       const season = clampToSeason(undefined, seasonEndDate(getCurrentSeason()));
       const backups = splitRangeIntoMonthlyChunks(season.from, season.to)
         .filter(month => month.to >= range.from && month.from <= range.to && (month.from !== range.from || month.to !== range.to));
-      if (!isLargeRange) backups.push(season);
+
       const snapshots = await Promise.all(backups.map(chunk =>
         getCache(deps).getCached<{ games: GameSummary[]; sourceAt?: string }>(
           `calendar:v8:${chunk.from}:${chunk.to}`
@@ -1865,7 +1867,7 @@ export async function loadCalendarRange(deps: ServiceDeps, from?: string, to?: s
         partial = true;
       }
     }
-    if (!games.length && (isLargeRange || (espnFailed && cdnResult.status === "rejected"))) {
+    if (!games.length && (isLargeRange || (espnFailed && !cdnGames.length))) {
       throw new Error("All calendar sources failed.");
     }
     if (partial) {
@@ -1894,7 +1896,10 @@ export async function loadCalendarRange(deps: ServiceDeps, from?: string, to?: s
   const retryPartial = Boolean(cachedPartial &&
     (cachedPartial.value.partial || cachedPartial.stale) &&
     Date.now() - Date.parse(cachedPartial.updatedAt) >= 5 * 60_000);
-  const state = forceRefresh || retryPartial
+  if (retryPartial && cachedPartial && !cachedPartial.stale) {
+    void getCache(deps).refresh(key, ttl, loader, valid).catch(() => undefined);
+  }
+  const state = forceRefresh
     ? await getCache(deps).refresh(key, ttl, loader, valid).catch(async (error) => {
         if (!cachedPartial) throw error;
         return { ...cachedPartial, stale: true } as never;

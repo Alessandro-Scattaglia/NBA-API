@@ -1,6 +1,6 @@
 import type { ApiEnvelope, LeaderCategory, LeaderCategoryKey, LeadersResponse, PlayerSummary } from "../../types/dto/index.js";
 import { getCurrentSeason } from "../../config/season.js";
-import { loadPlayerCatalog } from "../shared/datasets.js";
+import { loadPlayerCatalog, loadStandings } from "../shared/datasets.js";
 import { toEnvelope } from "../shared/envelope.js";
 import type { ServiceDeps } from "../shared/types.js";
 
@@ -66,6 +66,12 @@ function topPlayers(players: PlayerSummary[], selector: (player: PlayerSummary) 
     }));
 }
 
+// With no team record yet, require at least one appearance.
+export function qualified(players: PlayerSummary[], rows: {teamId:number; wins:number; losses:number}[]) {
+  const games = new Map(rows.map(row => [row.teamId, row.wins + row.losses]));
+  return players.filter(p => (p.averages?.gamesPlayed ?? 0) >= Math.max(1, Math.ceil((games.get(p.team?.teamId ?? 0) ?? 0) * 7 / 10)));
+}
+
 export function buildLeaderCategories(
   players: PlayerSummary[],
   limit: number,
@@ -81,8 +87,8 @@ export function buildLeaderCategories(
 export function createLeadersService(deps: ServiceDeps) {
   return {
     async getLeaders(limit = 10): Promise<ApiEnvelope<LeadersResponse>> {
-      const playersState = await loadPlayerCatalog(deps);
-      const categories = buildLeaderCategories(playersState.value, limit, FULL_LEADER_CATEGORY_KEYS);
+      const [playersState, standings] = await Promise.all([loadPlayerCatalog(deps), loadStandings(deps).catch(() => null)]);
+      const categories = buildLeaderCategories(qualified(playersState.value, standings?.value ?? []), limit, FULL_LEADER_CATEGORY_KEYS);
 
       return toEnvelope(
         {
@@ -90,8 +96,9 @@ export function createLeadersService(deps: ServiceDeps) {
           categories
         },
         playersState.updatedAt,
-        playersState.stale,
-        ["stats.nba.com/leaguedashplayerstats", "stats.nba.com/playerindex", "stats.nba.com/leagueleaders"]
+        Boolean(playersState.snapshotStale) || Boolean(standings?.stale),
+        ["stats.nba.com/leaguedashplayerstats", "stats.nba.com/playerindex", "stats.nba.com/leagueleaders"],
+        { fallbackAveragesAt: playersState.fallbackAt }
       );
     }
   };

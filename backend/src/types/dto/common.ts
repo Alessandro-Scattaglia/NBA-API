@@ -8,6 +8,7 @@ export interface ApiEnvelope<T> {
   data: T;
   meta: {
     updatedAt: string;
+    fallbackAveragesAt?: string;
     sections?: Record<string, { updatedAt: string; stale: boolean } | null>;
     lastSuccessfulSync?: string;
     stale: boolean;
