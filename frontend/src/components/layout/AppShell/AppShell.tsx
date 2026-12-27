@@ -89,6 +89,11 @@ const navItems = [
     )
   },
   {
+    to: "/records",
+    label: "Records",
+    icon: <SidebarIcon><path d="M4 20V10h5v10M9 20V4h6v16M15 20v-7h5v7M2 20h20" fill="none" stroke="currentColor" strokeWidth="1.8" /></SidebarIcon>
+  },
+  {
     to: "/insights",
     label: "Analisi",
     icon: (

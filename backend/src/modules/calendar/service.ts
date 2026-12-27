@@ -16,7 +16,7 @@ interface CalendarFilters {
 export function createCalendarService(deps: ServiceDeps) {
   return {
     async getCalendar(filters: CalendarFilters): Promise<ApiEnvelope<CalendarResponse>> {
-      const state = await loadCalendarRange(deps, filters.from, filters.to);
+      const state = await loadCalendarRange(deps, filters.from, filters.to, false, true);
 
       const items = state.value.filter((game) => {
         const matchesTeam =

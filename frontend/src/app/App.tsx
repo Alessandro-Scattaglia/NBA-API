@@ -1,3 +1,4 @@
+import { RecordsPage } from "../pages/RecordsPage";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { AppShell } from "../components/layout/AppShell";
@@ -42,6 +43,7 @@ export function App() {
             <Route path="/playoffs" element={<PlayoffsPage />} />
             <Route path="/calendar" element={<CalendarPage />} />
             <Route path="/games/:gameId" element={<GameDetailPage />} />
+            <Route path="/records" element={<RecordsPage />} />
             <Route path="/leaders" element={<LeadersPage />} />
             <Route path="/insights" element={<InsightsPage />} />
             <Route path="*" element={<NotFoundPage />} />

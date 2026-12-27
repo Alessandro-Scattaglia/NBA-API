@@ -7,6 +7,7 @@ import {
 import { getCurrentSeason } from "./config/season.js";
 import { getItalianDate } from "./utils/date.js";
 
+import { updateRecords } from "./modules/records/service.js";
 export const jobs = ["live", "calendar", "daily"] as const;
 type Job = typeof jobs[number];
 export interface JobState {
@@ -121,7 +122,8 @@ export async function scheduled(controller: { cron?: string }, env: WorkerEnv) {
     await Promise.all([
       check("standings", () => loadStandings(deps, true)),
       refreshTeams(),
-      check("players", () => loadPlayerCatalog(deps, true))
+      check("players", () => loadPlayerCatalog(deps, true)),
+      check("records", () => updateRecords(deps))
     ]);
   }
   state.warnings = warnings;

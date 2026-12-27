@@ -132,8 +132,9 @@ export function createPlayersService(deps: ServiceDeps) {
           items
         },
         state.updatedAt,
-        state.stale,
-        ["cdn.nba.com/static/json/staticData/playerIndex.json", "stats.nba.com/playerindex", "content-api-prod.nba.com/public/1/leagues/nba/teams", "stats.nba.com/commonteamroster", "stats.nba.com/leaguedashplayerstats", "stats.nba.com/leagueleaders"]
+        Boolean(state.snapshotStale),
+        ["cdn.nba.com/static/json/staticData/playerIndex.json", "stats.nba.com/playerindex", "content-api-prod.nba.com/public/1/leagues/nba/teams", "stats.nba.com/commonteamroster", "stats.nba.com/leaguedashplayerstats", "stats.nba.com/leagueleaders"],
+        { fallbackAveragesAt: state.fallbackAt ?? (state.value.some(p=>p.statisticsStale) ? state.updatedAt : undefined) }
       );
     },
 
@@ -144,6 +145,8 @@ export function createPlayersService(deps: ServiceDeps) {
       const missing = (detail: PlayerDetail) => !detail.recentGames.length && (detail.averages?.gamesPlayed ?? 0) > 0;
       let catalogUpdatedAt = "";
       let incomplete: PlayerDetail | undefined;
+      let ready!: () => void;
+      const baseReady = new Promise<void>(resolve => { ready = resolve; });
       const load = async () => {
         const catalogState = await loadPlayerCatalog(deps);
         catalogUpdatedAt = catalogState.updatedAt;
@@ -152,6 +155,8 @@ export function createPlayersService(deps: ServiceDeps) {
           throw new Error(`Player ${playerId} not found`);
         }
 
+        incomplete = { ...base, birthDate:null, age:null, country:null, school:null, experience:null, draft:null, recentGames:[] };
+        ready();
         // Cap enrichment calls (NBA Stats hangs to the provider timeout)
         // and skip playoff game logs outside the postseason: that call's
         // result is always empty in the regular season.
@@ -320,18 +325,24 @@ export function createPlayersService(deps: ServiceDeps) {
         }
         return detail;
       };
-      const state = previous && !previous.stale && !missing(previous.value)
-        ? previous
-        : await store.refresh(key, TTL.profile, load).catch(error => {
+      const result = previous && !previous.stale && !missing(previous.value)
+        ? Promise.resolve(previous)
+        : (previous && !missing(previous.value) ? store.getOrLoad(key, TTL.profile, load) : store.refresh(key, TTL.profile, load)).catch(error => {
             if (!previous && incomplete) return { value: incomplete, stale: true, updatedAt: catalogUpdatedAt };
             if (!previous) throw error;
             return { ...previous, stale: true };
           });
 
+      const state = await withTimeout(result, 800, "player profile").catch(() => {
+        if (previous) return { ...previous, stale: true };
+        return Promise.race([result, baseReady.then(() => ({
+          value: incomplete!, updatedAt: catalogUpdatedAt, stale: true
+        }))]);
+      });
       return toEnvelope(state.value, state.updatedAt, state.stale || missing(state.value), [
         "site.web.api.espn.com/gamelog",
         "stats.nba.com/commonplayerinfo",
-        "stats.nba.com/playergamelogs"
+        "stats.nba.com/playergamelog"
       ]);
     }
   };

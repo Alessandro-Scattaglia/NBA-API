@@ -1,7 +1,7 @@
 import type { ApiEnvelope, GameSummary, HomeResponse } from "../../types/dto/index.js";
 import { getCurrentSeason, getHomeSpotlightMode } from "../../config/season.js";
 import { addCalendarDays, getItalianDate } from "../../utils/date.js";
-import { buildLeaderCategories } from "../leaders/service.js";
+import { buildLeaderCategories, qualified } from "../leaders/service.js";
 import { loadEspnGamesForRange, loadCalendarRange, loadPlayerCatalog, loadStandings, splitByConference, withTimeout } from "../shared/datasets.js";
 import { toEnvelope } from "../shared/envelope.js";
 import type { ServiceDeps } from "../shared/types.js";
@@ -58,7 +58,8 @@ export function createHomeService(deps: ServiceDeps) {
       const standingsState = standingsResult.status === "fulfilled" ? standingsResult.value : null;
       const calendarState = calendarResult.status === "fulfilled" ? calendarResult.value : null;
       const playersState = playersResult.status === "fulfilled" ? playersResult.value : null;
-      const leaders = playersState?.leaders ?? playersState;
+      const leaders = playersState?.snapshotStale === undefined ? playersState?.leaders ?? playersState
+        : { stale: playersState.snapshotStale, updatedAt: playersState.updatedAt };
       const split = splitByConference(standingsState?.value ?? []);
       const todayGames = (calendarState?.value ?? []).filter(
         (game) => getItalianDate(new Date(game.dateTimeUtc)) === today
@@ -86,7 +87,7 @@ export function createHomeService(deps: ServiceDeps) {
             east: split.east[0] ?? null,
             west: split.west[0] ?? null
           },
-          playerLeaders: buildLeaderCategories(playersState?.value ?? [], 5)
+          playerLeaders: buildLeaderCategories(qualified(playersState?.value ?? [], standingsState?.value ?? []), 5)
         },
         updatedAt,
         standingsResult.status === "rejected" ||

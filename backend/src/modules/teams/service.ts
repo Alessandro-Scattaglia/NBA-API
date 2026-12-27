@@ -4,7 +4,7 @@ import { getCurrentSeason, TTL } from "../../config/season.js";
 import { cache } from "../../cache/memoryCache.js";
 import { getTeamIdentity, getTeamIdentityByCode } from "../../config/teams.js";
 import { buildPlayerHeadshotUrl } from "../../utils/assets.js";
-import { loadEspnTeamScheduleGames, loadPlayerCatalog, loadRecentGames, loadScheduleSnapshotGames, loadStandings, loadTeamStats, splitByConference, withTimeout } from "../shared/datasets.js";
+import { standingsKey, loadEspnTeamScheduleGames, loadPlayerCatalog, loadRecentGames, loadScheduleSnapshotGames, loadStandings, loadTeamStats, splitByConference, withTimeout } from "../shared/datasets.js";
 import { toEnvelope } from "../shared/envelope.js";
 import type { ServiceDeps } from "../shared/types.js";
 
@@ -273,7 +273,7 @@ export function createTeamsService(deps: ServiceDeps) {
     async getTeamDetail(teamId: number): Promise<ApiEnvelope<TeamDetail>> {
       // v5: v4 entries were cached with null recent-game scores (ESPN
       // team-schedule score object) and a 12h fresh TTL.
-      const state = await (deps.cache ?? cache).getOrLoadFresh(`team-detail:v6:${getCurrentSeason()}:${teamId}`, TTL.profile, async () => {
+      const result = (deps.cache ?? cache).getOrLoadFresh(`team-detail:v6:${getCurrentSeason()}:${teamId}`, TTL.profile, async () => {
         // Enrichment sources are capped: NBA Stats regularly hangs to the
         // 6s provider timeout, and Promise.allSettled would otherwise wait
         // for the slowest failure (~13s with retry) even though ESPN +
@@ -374,9 +374,18 @@ export function createTeamsService(deps: ServiceDeps) {
         } satisfies TeamDetail;
         // Never cache a detail with no games at all: that is a provider
         // outage snapshot, and serving it stale would hide the recovery.
-      }, (detail) => detail.recentGames.length + detail.upcomingGames.length > 0, 5_000);
+      }, (detail) => detail.recentGames.length + detail.upcomingGames.length > 0, 600);
+      const state = await withTimeout(result,800,"team profile").catch(async () => {
+        const saved = await (deps.cache ?? cache).getCached<StandingsRow[]>(standingsKey());
+        const base = saved?.value.find(t=>t.teamId===teamId);
+        if (!base || !saved) return result;
+        return {value:{...base,arena:null,foundedYear:null,coaches:[],stats:null,roster:[],recentGames:[],upcomingGames:[]},
+          updatedAt:saved.updatedAt,stale:true};
+      });
+      const standings = await (deps.cache ?? cache).getCached<StandingsRow[]>(standingsKey());
+      const row = standings?.value.find(team => team.teamId === teamId);
 
-      return toEnvelope(state.value, state.updatedAt, state.stale, [
+      return toEnvelope({ ...state.value, ...row }, state.updatedAt, state.stale || !row || Boolean(standings?.stale), [
         "stats.nba.com/leaguestandings",
         "cdn.nba.com/static/json/staticData/scheduleLeagueV2_1.json",
         "site.api.espn.com team schedule",

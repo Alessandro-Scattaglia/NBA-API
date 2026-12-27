@@ -1,3 +1,4 @@
+import { records } from "../modules/records/service.js";
 import { jobs, jobKey, type JobState } from "../scheduled.js";
 import type { KVNamespace } from "../cache/kv.js";
 import { standingsKey, validStandings } from "../modules/shared/datasets.js";
@@ -148,6 +149,8 @@ export function createApiRouter(services: AppServices, kv?: KVNamespace) {
       meta: buildApiMeta(getCurrentSeason(), false)
     }, result.status === "accepted" ? 202 : 200);
   });
+
+  router.get("/records", async c => c.json(await records(kv)));
 
   router.get("/insights", async (c) => {
     return c.json(await services.insights.getInsights());

@@ -128,7 +128,7 @@ export class MemoryCache {
     const memorySignature = this.signatures.get(key);
     // A successful standings revalidation must renew expired KV freshness
     // even when no team has played since the previous check.
-    const renew = /^(players-catalog|player-detail|team-stats-dataset):/.test(key) ||
+    const renew = /^(insights|players-catalog|player-detail|team-stats-dataset):/.test(key) ||
       (key.startsWith("home-games:") && freshTtlMs >= 600_000) ||
       key.startsWith("standings-dataset:") || (key.startsWith("espn-calendar:") && freshTtlMs >= 600_000);
     // KV free tier allows 1,000 writes/day and alerts at 50%. Renewing

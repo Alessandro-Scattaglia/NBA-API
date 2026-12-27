@@ -689,7 +689,7 @@ export function PlayoffsPage() {
           <div className="stats-grid">
             <div className="stat-box"><span>{playoffsStarted ? "Già qualificate" : "In zona playoff diretta (proiezione)"}</span><strong>{query.data.data.overview.directQualifiedTeams}</strong></div>
             <div className="stat-box"><span>{playoffsStarted ? "Squadre Play-In" : "In zona Play-In (proiezione)"}</span><strong>{query.data.data.overview.playInTeams}</strong></div>
-            <div className="stat-box"><span>Serie definite</span><strong>{query.data.data.overview.confirmedFirstRoundSeries}</strong></div>
+            <div className="stat-box"><span>{playoffsStarted ? "Serie definite" : "Serie in proiezione"}</span><strong>{query.data.data.overview.confirmedFirstRoundSeries}</strong></div>
             <div className="stat-box">
               <span>Partite schedulate</span>
               <strong>{query.data.data.overview.playInGamesScheduled + query.data.data.overview.playoffGamesScheduled}</strong>
