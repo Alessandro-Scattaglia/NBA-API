@@ -1,35 +1,35 @@
 {
   "PTS": [
     {
-      "player": "Wilt Chamberlain",
+      "player": "Wilt Chamberlain", "nbaPlayerId": 76375,
       "value": 100,
       "date": "1962",
       "team": "Warriors",
       "opponent": "Knicks"
     },
     {
-      "player": "Bam Adebayo",
+      "player": "Bam Adebayo", "nbaPlayerId": 1628389,
       "value": 83,
       "date": "2026",
       "team": "Heat",
       "opponent": "Wizards"
     },
     {
-      "player": "Kobe Bryant",
+      "player": "Kobe Bryant", "nbaPlayerId": 977,
       "value": 81,
       "date": "2006",
       "team": "Lakers",
       "opponent": "Raptors"
     },
     {
-      "player": "Wilt Chamberlain",
+      "player": "Wilt Chamberlain", "nbaPlayerId": 76375,
       "value": 78,
       "date": "1962",
       "team": "Warriors",
       "opponent": "Lakers"
     },
     {
-      "player": "Luka Doncic",
+      "player": "Luka Doncic", "nbaPlayerId": 1629029,
       "value": 73,
       "date": "2024",
       "team": "Mavericks",
@@ -43,28 +43,28 @@
       "opponent": "Pistons"
     },
     {
-      "player": "Wilt Chamberlain",
+      "player": "Wilt Chamberlain", "nbaPlayerId": 76375,
       "value": 73,
       "date": "1963",
       "team": "Warriors",
       "opponent": "Knicks"
     },
     {
-      "player": "Wilt Chamberlain",
+      "player": "Wilt Chamberlain", "nbaPlayerId": 76375,
       "value": 73,
       "date": "1962",
       "team": "Warriors",
       "opponent": "Packers"
     },
     {
-      "player": "Wilt Chamberlain",
+      "player": "Wilt Chamberlain", "nbaPlayerId": 76375,
       "value": 72,
       "date": "1963",
       "team": "Warriors",
       "opponent": "Lakers"
     },
     {
-      "player": "Damian Lillard",
+      "player": "Damian Lillard", "nbaPlayerId": 203081,
       "value": 71,
       "date": "2023",
       "team": "Trail Blazers",
@@ -73,70 +73,70 @@
   ],
   "REB": [
     {
-      "player": "Wilt Chamberlain",
+      "player": "Wilt Chamberlain", "nbaPlayerId": 76375,
       "value": 55,
       "date": "11/24/1960",
       "team": "PHW",
       "opponent": "BOS"
     },
     {
-      "player": "Bill Russell",
+      "player": "Bill Russell", "nbaPlayerId": 78049,
       "value": 51,
       "date": "2/5/1960",
       "team": "BOS",
       "opponent": "SYR"
     },
     {
-      "player": "Bill Russell",
+      "player": "Bill Russell", "nbaPlayerId": 78049,
       "value": 49,
       "date": "3/11/1965",
       "team": "BOS",
       "opponent": "DET"
     },
     {
-      "player": "Bill Russell",
+      "player": "Bill Russell", "nbaPlayerId": 78049,
       "value": 49,
       "date": "11/16/1957",
       "team": "BOS",
       "opponent": "PHW"
     },
     {
-      "player": "Wilt Chamberlain",
+      "player": "Wilt Chamberlain", "nbaPlayerId": 76375,
       "value": 45,
       "date": "1/21/1961",
       "team": "PHW",
       "opponent": "LAL"
     },
     {
-      "player": "Wilt Chamberlain",
+      "player": "Wilt Chamberlain", "nbaPlayerId": 76375,
       "value": 45,
       "date": "2/6/1960",
       "team": "PHW",
       "opponent": "SYR"
     },
     {
-      "player": "Wilt Chamberlain",
+      "player": "Wilt Chamberlain", "nbaPlayerId": 76375,
       "value": 43,
       "date": "3/6/1965",
       "team": "PHI",
       "opponent": "BOS"
     },
     {
-      "player": "Bill Russell",
+      "player": "Bill Russell", "nbaPlayerId": 78049,
       "value": 43,
       "date": "1/20/1963",
       "team": "BOS",
       "opponent": "LAL"
     },
     {
-      "player": "Wilt Chamberlain",
+      "player": "Wilt Chamberlain", "nbaPlayerId": 76375,
       "value": 43,
       "date": "12/8/1961",
       "team": "PHW",
       "opponent": "LAL"
     },
     {
-      "player": "Wilt Chamberlain",
+      "player": "Wilt Chamberlain", "nbaPlayerId": 76375,
       "value": 43,
       "date": "1/15/1960",
       "team": "PHW",
@@ -159,7 +159,7 @@
       "opponent": "HOU"
     },
     {
-      "player": "John Stockton",
+      "player": "John Stockton", "nbaPlayerId": 304,
       "value": 28,
       "date": "1/15/1991",
       "team": "UTA",
@@ -173,14 +173,14 @@
       "opponent": "STL"
     },
     {
-      "player": "Bob Cousy",
+      "player": "Bob Cousy", "nbaPlayerId": 600003,
       "value": 28,
       "date": "2/27/1959",
       "team": "BOS",
       "opponent": "MNL"
     },
     {
-      "player": "John Stockton",
+      "player": "John Stockton", "nbaPlayerId": 304,
       "value": 27,
       "date": "12/19/1989",
       "team": "UTA",
@@ -194,14 +194,14 @@
       "opponent": "GSW"
     },
     {
-      "player": "John Stockton",
+      "player": "John Stockton", "nbaPlayerId": 304,
       "value": 26,
       "date": "4/14/1988",
       "team": "UTA",
       "opponent": "POR"
     },
     {
-      "player": "Rajon Rondo",
+      "player": "Rajon Rondo", "nbaPlayerId": 200765,
       "value": 25,
       "date": "12/27/2017",
       "team": "NOP",
@@ -217,7 +217,7 @@
   ],
   "STL": [
     {
-      "player": "Kendall Gill",
+      "player": "Kendall Gill", "nbaPlayerId": 383,
       "value": 11,
       "date": "4/3/1999",
       "team": "NJN",
@@ -231,21 +231,21 @@
       "opponent": "KCK"
     },
     {
-      "player": "T.J. McConnell",
+      "player": "T.J. McConnell", "nbaPlayerId": 204456,
       "value": 10,
       "date": "3/3/2021",
       "team": "IND",
       "opponent": "CLE"
     },
     {
-      "player": "Lou Williams",
+      "player": "Lou Williams", "nbaPlayerId": 101150,
       "value": 10,
       "date": "1/20/2018",
       "team": "LAC",
       "opponent": "UTA"
     },
     {
-      "player": "Draymond Green",
+      "player": "Draymond Green", "nbaPlayerId": 203110,
       "value": 10,
       "date": "2/10/2017",
       "team": "GSW",
@@ -266,21 +266,21 @@
       "opponent": "PHI"
     },
     {
-      "player": "Mookie Blaylock",
+      "player": "Mookie Blaylock", "nbaPlayerId": 302,
       "value": 10,
       "date": "4/14/1998",
       "team": "ATL",
       "opponent": "PHI"
     },
     {
-      "player": "Clyde Drexler",
+      "player": "Clyde Drexler", "nbaPlayerId": 17,
       "value": 10,
       "date": "11/1/1996",
       "team": "HOU",
       "opponent": "SAC"
     },
     {
-      "player": "Kevin Johnson",
+      "player": "Kevin Johnson", "nbaPlayerId": 134,
       "value": 10,
       "date": "12/9/1993",
       "team": "PHX",
@@ -296,7 +296,7 @@
       "opponent": "POR"
     },
     {
-      "player": "Shaquille O'Neal",
+      "player": "Shaquille O'Neal", "nbaPlayerId": 406,
       "value": 15,
       "date": "11/20/1993",
       "team": "ORL",
@@ -345,7 +345,7 @@
       "opponent": "DET"
     },
     {
-      "player": "Shawn Bradley",
+      "player": "Shawn Bradley", "nbaPlayerId": 762,
       "value": 13,
       "date": "4/7/1998",
       "team": "DAL",
@@ -361,70 +361,70 @@
   ],
   "3PT": [
     {
-      "player": "Klay Thompson",
+      "player": "Klay Thompson", "nbaPlayerId": 202691,
       "value": 14,
       "date": "2019",
       "team": "Warriors",
       "opponent": "Bulls"
     },
     {
-      "player": "Damian Lillard",
+      "player": "Damian Lillard", "nbaPlayerId": 203081,
       "value": 13,
       "date": "2023",
       "team": "Trail Blazers",
       "opponent": "Rockets"
     },
     {
-      "player": "Zach LaVine",
+      "player": "Zach LaVine", "nbaPlayerId": 203897,
       "value": 13,
       "date": "2020",
       "team": "Bulls",
       "opponent": "Hornets"
     },
     {
-      "player": "Stephen Curry",
+      "player": "Stephen Curry", "nbaPlayerId": 201939,
       "value": 13,
       "date": "2017",
       "team": "Warriors",
       "opponent": "Pelicans"
     },
     {
-      "player": "Trey Murphy III",
+      "player": "Trey Murphy III", "nbaPlayerId": 1630530,
       "value": 12,
       "date": "2026",
       "team": "Pelicans",
       "opponent": "Bucks"
     },
     {
-      "player": "Stephen Curry",
+      "player": "Stephen Curry", "nbaPlayerId": 201939,
       "value": 12,
       "date": "2026",
       "team": "Warriors",
       "opponent": "Trail Blazers"
     },
     {
-      "player": "Stephen Curry",
+      "player": "Stephen Curry", "nbaPlayerId": 201939,
       "value": 12,
       "date": "2025",
       "team": "Warriors",
       "opponent": "Grizzlies"
     },
     {
-      "player": "Stephen Curry",
+      "player": "Stephen Curry", "nbaPlayerId": 201939,
       "value": 12,
       "date": "2025",
       "team": "Warriors",
       "opponent": "Magic"
     },
     {
-      "player": "Keegan Murray",
+      "player": "Keegan Murray", "nbaPlayerId": 1631099,
       "value": 12,
       "date": "2024",
       "team": "Kings",
       "opponent": "Jazz"
     },
     {
-      "player": "Klay Thompson",
+      "player": "Klay Thompson", "nbaPlayerId": 202691,
       "value": 12,
       "date": "2023",
       "team": "Warriors",
