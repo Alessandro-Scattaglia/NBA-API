@@ -20,6 +20,8 @@ export interface Entry {
   gameId: string;
   value: number;
   player?: string;
+  espnAthleteId?: string;
+  startDate?: string;
   newRecord?: boolean;
 }
 type Board = Record<string, Entry[]>;
@@ -39,7 +41,7 @@ interface Box {
       team: { abbreviation: string };
       statistics: {
         labels: string[];
-        athletes: { athlete: { displayName: string }; stats: string[]; didNotPlay?: boolean }[];
+        athletes: { athlete: { id?: string; displayName: string }; stats: string[]; didNotPlay?: boolean }[];
       }[];
     }[];
   };
@@ -61,7 +63,11 @@ function rank(board: Board, key: string, row: Entry, low = false) {
 
 export function addBox(data: Dataset, input: unknown, history: Record<string, { value: number }[]>) {
   const { header, boxscore } = input as Box;
-  if (!header?.competitions?.length || !boxscore?.players || /NBA Cup Championship/i.test(header.gameNote ?? ""))
+  if (
+    !header?.competitions?.length ||
+    !boxscore?.players ||
+    /NBA Cup Championship/i.test(header.gameNote ?? "")
+  )
     return false;
   const gameId = header.id;
   const game = header.competitions[0];
@@ -81,7 +87,8 @@ export function addBox(data: Dataset, input: unknown, history: Record<string, { 
     const team = side.team.abbreviation;
     const opponent = Object.keys(scores).find((t) => t !== team);
     const line = side.statistics[0];
-    if (!line || !opponent || !scores[team] || !categories.every((k) => line.labels.includes(k))) return false;
+    if (!line || !opponent || !scores[team] || !categories.every((k) => line.labels.includes(k)))
+      return false;
     let points = 0;
     for (const a of line.athletes) {
       if (a.didNotPlay || !a.stats.length) continue;
@@ -94,6 +101,7 @@ export function addBox(data: Dataset, input: unknown, history: Record<string, { 
           key,
           {
             player: a.athlete.displayName,
+            espnAthleteId: a.athlete.id,
             team,
             opponent,
             date,
@@ -125,8 +133,9 @@ export function finish(data: Dataset) {
       const sign = Math.sign(delta);
       runs[team] = sign + (Math.sign(runs[team]) === sign ? runs[team] : 0);
       const key = sign > 0 ? "wins" : "losses";
-      const streak = { ...row, value: Math.abs(runs[team]) };
+      const streak: Entry = { ...row, value: Math.abs(runs[team]) };
       if (streak.value === 1) {
+        streak.startDate = date;
         active.set(team, streak);
         (board[key] ??= []).push(streak);
       } else Object.assign(active.get(team)!, streak);

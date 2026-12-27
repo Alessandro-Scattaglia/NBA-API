@@ -41,7 +41,7 @@ it("ranks only complete finals once and flags a new record without changing hist
             labels: categories,
             athletes: [
               {
-                athlete: { displayName: team.abbreviation },
+                athlete: { id: "123", displayName: team.abbreviation },
                 stats: categories.map((k) => (k === "PTS" ? score : k === "FG" ? "12-20" : "1")),
               },
             ],
@@ -56,7 +56,12 @@ it("ranks only complete finals once and flags a new record without changing hist
   expect(addBox(data, box, history)).toBe(true);
   expect(addBox(data, box, history)).toBe(false);
   finish(data);
-  expect(data.players.PTS[0]).toMatchObject({ value: 101, newRecord: true, date: "2026-12-24" });
+  expect(data.players.PTS[0]).toMatchObject({
+    espnAthleteId: "123",
+    value: 101,
+    newRecord: true,
+    date: "2026-12-24",
+  });
   expect(data.players.FG[0].value).toBe(12);
   expect(data.teams.combined[0].value).toBe(201);
   expect(history.PTS[0].value).toBe(100);
@@ -105,4 +110,23 @@ it("keeps calendar scores through a box outage and avoids unchanged KV writes", 
   expect(kv.put).toHaveBeenCalledTimes(1);
   expect(client.getEspnGameSummary).toHaveBeenCalledTimes(2);
   expect((await records(kv)).meta.stale).toBe(true);
+});
+
+it("maps ESPN aliases and historic franchises and enriches old v1 snapshots", async () => {
+  const { data } = await records({
+    get: async () => ({
+      season: getCurrentSeason(),
+      updatedAt: "2026-12-07",
+      players: { PTS: [{ player: "Scottie Barnes", gameId: "401937104", team: "TOR", opponent: "SA" }] },
+      teams: { wins: [{ team: "TOR" }] },
+      finals: {
+        a: { date: "2026-12-04", scores: { TOR: 101, SA: 100 } },
+        b: { date: "2026-12-07", scores: { TOR: 110, CHA: 100 } },
+      },
+    }),
+  } as unknown as Parameters<typeof records>[0]);
+  expect(data.teamMediaByCode.SA?.name).toBe("San Antonio Spurs");
+  expect(data.teamMediaByCode.PHW?.code).toBe("GSW");
+  expect(data.teams.wins[0]).toMatchObject({ startDate: "2026-12-04", date: "2026-12-07", value: 2 });
+  if (getCurrentSeason() === "2026-27") expect(data.players.PTS[0].espnAthleteId).toBe("4433134");
 });
